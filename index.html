@@ -177,6 +177,9 @@ table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
 .summary .ssub{ font-size:13px; color:var(--quiet); }
 
 .actions{ display:flex; gap:10px; margin-top:16px; }
+.actions.dl-actions{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; margin-top:16px; }
+.actions.dl-actions .btn{ width:100%; }
+.actions.dl-actions #btnDxfDrawing, .actions.dl-actions #btnDxfCallouts{ grid-column:1 / -1; }
 .hint{ margin-top:10px; font-size:12px; color:var(--quiet); }
 
 .empty{ color:var(--quiet); font-size:14px; padding:26px 0 18px; text-align:center; }
@@ -370,6 +373,47 @@ table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
 @media (max-width: 899px){
   #hookList .hook-row .seg-btn .dir-short{ display:none; }
 }
+/* ---- 데스크톱: 1·2·3 과 4 미리보기는 화면에 고정, 5 보강근·갈고리 목록만 내부 스크롤 ---- */
+@media (min-width: 900px){
+  html, body{ height:100%; }
+  body{ height:100vh; height:100dvh; overflow:hidden; padding-bottom:0; display:flex; flex-direction:column; }
+  .wrap{ flex:1 1 auto; min-height:0; width:100%; display:flex; flex-direction:column; padding:4px 16px 8px; }
+  .top{ flex:none; }
+  .layout{ flex:1 1 auto; min-height:0; align-items:stretch; }
+  .col-left{ position:static; top:auto; height:100%; overflow-y:auto; overscroll-behavior:contain; }
+  .col-right{ height:100%; min-height:0; display:flex; flex-direction:column; gap:8px; }
+
+  /* 4 미리보기 — 상단 고정. 아래 5번 목록 자리를 넉넉히 남기도록 콤팩트하게 */
+  #card-preview{ flex:0 0 auto; padding:8px 14px; border-radius:16px; }
+  #card-preview .preview-top{ margin-bottom:4px; }
+  #card-preview .preview-top h2{ font-size:11.5px; }
+  #card-preview .seg-tabs{ margin-bottom:4px; padding:2px; border-radius:8px; }
+  #card-preview .seg .seg-btn{ min-height:28px; font-size:12px; padding:0 8px; border-radius:6px; }
+  #card-preview .draw-tools{ margin-bottom:4px; gap:6px; padding-right:170px; }
+  #card-preview .chip-toggle{ min-height:24px; font-size:11px; padding:0 8px; }
+  #card-preview .draw-tools-hint{ font-size:11px; }
+  #card-preview .draw-scroll{ padding-bottom:0; }
+  #card-preview .draw-preview svg{ height:204px; width:auto; max-width:100%; margin:0 auto; border-radius:8px; }
+  #card-preview #paneDrawing{ position:relative; }
+  #card-preview .draw-meta{ position:absolute; top:0; right:0; margin:0; min-height:24px; font-size:11px; }
+  #card-preview .draw-meta .linkbtn{ min-height:24px; padding:0 6px; font-size:11px; }
+  #card-preview .scrollx{ max-height:210px; overflow-y:auto; }
+  #card-preview .summary{ margin-top:6px; }
+  #card-preview .summary .skey{ font-size:11.5px; }
+  #card-preview .summary .sval #sumWeight{ font-size:22px; }
+  #card-preview .summary .sval .unit{ font-size:14px; }
+  #card-preview .summary .ssub{ font-size:11.5px; }
+  #card-preview .actions.dl-actions{ grid-template-columns:auto auto auto auto; justify-content:start; margin-top:6px; gap:6px; }
+  #card-preview .actions.dl-actions #btnDxfDrawing, #card-preview .actions.dl-actions #btnDxfCallouts{ grid-column:auto; }
+  #card-preview .actions.dl-actions .btn{ min-height:30px; padding:0 12px; font-size:12.5px; border-radius:9px; }
+
+  /* 5 보강근 · 갈고리 — 제목·필터는 고정, 목록(#hookList)만 내부 스크롤 */
+  #card-hook{ flex:1 1 auto; min-height:150px; display:flex; flex-direction:column; overflow:hidden; padding:8px 12px 10px; border-radius:16px; }
+  #card-hook h2{ margin-bottom:3px; }
+  #card-hook .anchor-intro{ margin:0 0 4px; }
+  #card-hook > h2, #card-hook > .anchor-intro, #card-hook > .kind-filter, #card-hook > .kind-empty{ flex:0 0 auto; }
+  #hookList{ flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding-right:2px; }
+}
 </style>
 </head>
 <body>
@@ -515,13 +559,9 @@ table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
             <span class="ssub" id="sumSub"></span>
           </div>
 
-          <div class="actions">
+          <div class="actions dl-actions">
             <button class="btn primary grow" id="btnDxfDrawing" type="button">도면 + 넘버 + 표 DXF 다운로드</button>
-          </div>
-          <div class="actions">
             <button class="btn secondary grow" id="btnDxfCallouts" type="button" disabled>배근 넘버만 DXF 다운로드</button>
-          </div>
-          <div class="actions">
             <button class="btn secondary grow" id="btnDxf" type="button">표만 DXF 다운로드</button>
             <button class="btn secondary grow" id="btnCsv" type="button">CSV 다운로드</button>
           </div>
@@ -530,7 +570,7 @@ table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
 
       <section class="card" id="card-hook" hidden>
         <h2><span class="n">5</span>보강근 · 갈고리(앵커) 길이</h2>
-        <p class="anchor-intro"><b>전체</b>는 모든 NO를 보여 줍니다 — 일반 철근은 위치만 확인하고, 갈고리 레이어는 기본 <b>한쪽 · 125 아래로</b>, 보강근은 <b>없음</b>으로 NO별로 바꿀 수 있습니다.</p>
+        <p class="anchor-intro">일반 철근은 위치만 확인하고, 갈고리 레이어는 기본 <b>한쪽 · 125 아래로</b>, 보강근은 <b>없음</b>으로 NO별로 바꿀 수 있습니다.</p>
         <div class="kind-filter" id="hookFilter" role="group" aria-label="철근 종류 필터">
           <button type="button" class="kchip on" data-kind="all">전체</button>
           <button type="button" class="kchip" data-kind="main">일반</button>
@@ -589,12 +629,9 @@ function layerKindOf(name){
 }
 const LAYER_KIND_ORDER = { main:0, addbar:1, hook:2 };
 const LAYER_KIND_LABEL = { main:'일반', addbar:'보강근', hook:'갈고리' };
-// NO 카드에 표시하는 레이어 출처 배지 문구
-function layerKindBadgeText(kind, layers){
-  const names = (layers && layers.length) ? layers.join(', ') : '';
-  if (kind === 'addbar') return '보강근 · ' + names;
-  if (kind === 'hook') return '갈고리 · ' + names;
-  return names;
+// NO 카드에 표시하는 레이어 출처 배지 문구 — '유형 · 규격'까지만 (전체 레이어명은 배지 title 툴팁으로)
+function layerKindBadgeText(kind, spec){
+  return (LAYER_KIND_LABEL[kind] || '일반') + ' · ' + (spec || '');
 }
 
 // 표 양식(표양식.dxf) 치수 (mm)
@@ -617,13 +654,13 @@ const CALL_WF = 0.7;
 const CALL_STYLE = '-SJ-GHS';
 const L_CALL = '-DY-지시선';
 const L_CALLTXT = '-DY-TEX-BAR';
-const CALL_DIST = 300;       // 도면 바운딩 박스 안쪽 여백 → 첫 줄 원까지의 최소 거리
+const CALL_DIST = 180;       // 도면 바운딩 박스 안쪽 여백 → 첫 줄 원까지의 최소 거리 (기존 300 → 지시선을 짧게)
 const CALL_STEP = 190;       // 충돌 시 바깥 줄로 밀 때 간격
 const CALL_SLIDE = 200;      // 같은 줄에서 열으로 미는 간격
 const CALL_GAP = 40;         // 분배선 여유
 const CALL_MARK_R = 18;      // o 마커(해당 철근을 가리키는 작은 원) 반지름
-const CALL_BUS_OFF = 90;     // 도면 바운딩 박스 → 모선(버스 라인) 거리
-const CALL_BUS_LANE = 110;   // NO별 모선 레인 간격 (모선이 서로 겹치지 않게)
+const CALL_BUS_OFF = 65;     // 도면 바운딩 박스 → 모선(버스 라인) 거리
+const CALL_BUS_LANE = 70;    // NO별 모선 레인 간격 (모선이 서로 겹치지 않게)
 const CALL_DROP_OFFS = [0, 30, -30, 60, -60, 90, -90];  // 같은 x/y로 인출선이 겹칠 때 NO별 오프셋
 // 배근넘버.dxf 원본 양식 색: 지시선/원은 BYLAYER(레이어 -DY-지시선 = 7), 글자는 3(초록)
 const CALL_LINE_COLOR = null;
@@ -1356,10 +1393,11 @@ function renderHookList(model){
       const ano = document.createElement('span'); ano.className = 'ano'; ano.textContent = 'NO ' + r.no;
       head.appendChild(ano);
       const lb = document.createElement('span'); lb.className = 'lbadge main';
-      lb.textContent = '일반 · ' + ((r.layers && r.layers.length) ? r.layers.join(', ') : '');
+      lb.textContent = layerKindBadgeText('main', r.spec);
+      lb.title = (r.layers || []).join(', ');
       head.appendChild(lb);
       const aspec = document.createElement('span'); aspec.className = 'aspec';
-      aspec.textContent = r.spec + ' · ' + numStr(r.len) + 'mm × ' + r.count + '개';
+      aspec.textContent = numStr(r.len) + 'mm × ' + r.count + '개';
       head.appendChild(aspec);
       const loc = document.createElement('button');
       loc.type = 'button'; loc.className = 'locbtn'; loc.textContent = '위치';
@@ -1384,10 +1422,11 @@ function renderHookList(model){
     const lb = document.createElement('span');
     lb.className = 'lbadge ' + r.layerKind;
     lb.dataset.kind = r.layerKind;
-    lb.textContent = layerKindBadgeText(r.layerKind, r.layers);
+    lb.textContent = layerKindBadgeText(r.layerKind, r.spec);
+    lb.title = (r.layers || []).join(', ');
     head.appendChild(lb);
     const aspec = document.createElement('span'); aspec.className = 'aspec';
-    aspec.textContent = r.spec + ' · ' + r.straightLen + 'mm × ' + r.count + '개' + (r.baseOverride > 0 ? ' (도면 측정 ' + r.baseLen + ')' : '');
+    aspec.textContent = r.straightLen + 'mm × ' + r.count + '개' + (r.baseOverride > 0 ? ' (도면 측정 ' + r.baseLen + ')' : '');
     head.appendChild(aspec);
     if (r.autoHook) { const b = document.createElement('span'); b.className = 'hbadge'; b.textContent = '자동'; b.title = '갈고리 레이어 자동 — 기본 한쪽 · 125 아래로'; head.appendChild(b); }
     if (r.baseOverride > 0) { const b = document.createElement('span'); b.className = 'hbadge'; b.textContent = '195 위로 기본 320'; head.appendChild(b); }
@@ -1476,7 +1515,7 @@ function updateHookRows(model){
     if (!calc) {   // 일반 철근 행은 계산식 칸이 없다
       if (r.layerKind === 'main') {
         const aspec = row.querySelector('.aspec');
-        if (aspec) aspec.textContent = r.spec + ' · ' + numStr(r.len) + 'mm × ' + r.count + '개';
+        if (aspec) aspec.textContent = numStr(r.len) + 'mm × ' + r.count + '개';
       }
     } else if (r.hookOn) {
       let expr = String(r.straightLen);
@@ -1536,7 +1575,8 @@ function toggleLocation(key){
   const z = $('zoomOverlay');
   if (z && !z.hidden) {
     $('zoomCanvas').innerHTML = $('drawPreview').innerHTML;
-  } else if (state.selectedCalloutKey) {
+  } else if (state.selectedCalloutKey && window.matchMedia && window.matchMedia('(max-width: 899px)').matches) {
+    // 데스크톱은 미리보기 카드가 상단에 고정되어 있으므로 페이지를 움직이지 않는다
     const target = $('paneDrawing') || $('card-preview');
     if (target && target.scrollIntoView) target.scrollIntoView({ behavior:'smooth', block:'start' });
   }
@@ -2006,7 +2046,7 @@ function layoutZoneCallouts(zGroups, bbox, suffix, zMeta){
   const innerEdgeOf = side => {
     const n = sideCount[side];
     const outerBus = CALL_BUS_OFF + Math.max(0, n - 1) * CALL_BUS_LANE;
-    return Math.max(CALL_DIST, outerBus + R + 100);
+    return Math.max(CALL_DIST, outerBus + R + 40);
   };
 
   // ---- 3) 인출선(마커 → 모선) 좌표가 다른 NO와 겹치면 ±30·60… 으로 비킨다 ----
