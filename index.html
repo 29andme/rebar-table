@@ -2341,6 +2341,12 @@ function DxfWriter(text, encoding){
   this.ops = [];
   this.entLines = [];
   this.modelOwner = null;
+  this.pendingBlockRecords = [];   // 새 BLOCK_RECORD 항목 줄 — BLOCK_RECORD 테이블 ENDTAB 직전에 넣는다
+  this.pendingBlocks = [];         // 새 BLOCK ~ ENDBLK 정의 줄 — BLOCKS 섹션 ENDSEC 직전에 넣는다
+  this.pendingBlockCount = 0;
+  this._blockRecOwner = undefined;
+  this._blockRecNewTable = false;
+  this._blockNames = null;
 }
 DxfWriter.prototype.sectionRange = function(name){
   const P = this.pairs;
@@ -2474,6 +2480,158 @@ DxfWriter.prototype.findModelOwner = function(){
   }
   return null;
 };
+/* ---------- 같은 NO 번호 배근기호 묶음 BLOCK (DY_BAR_NO{no}) ---------- */
+DxfWriter.prototype.existingBlockNames = function(){
+  if (this._blockNames) return this._blockNames;
+  const names = new Set();
+  const tr = this.tableInfo('BLOCK_RECORD');
+  if (tr) for (const rec of tr.recs) if (rec.type === 'BLOCK_RECORD' && rec.name !== undefined) names.add(rec.name);
+  const bs = this.sectionRange('BLOCKS');
+  if (bs) {
+    for (let k = bs.start; k < bs.end; k++) {
+      if (this.pairs[k].c === 0 && this.pairs[k].v.trim() === 'BLOCK') {
+        for (let q = k + 1; q < bs.end && this.pairs[q].c !== 0; q++) {
+          if (this.pairs[q].c === 2) { names.add(this.pairs[q].v.trim()); break; }
+        }
+      }
+    }
+  }
+  this._blockNames = names;
+  return names;
+};
+DxfWriter.prototype.uniqueBlockName = function(base){
+  const used = this.existingBlockNames();
+  let name = base, k = 2;
+  while (used.has(name)) { name = base + '_' + k; k++; }
+  used.add(name);
+  return name;
+};
+DxfWriter.prototype.initBlockRecordTable = function(){
+  if (!this.modern || this._blockRecOwner !== undefined) return;
+  const tr = this.tableInfo('BLOCK_RECORD');
+  if (tr) {
+    let h = null;
+    for (let k = tr.start; k < tr.end; k++) {
+      if (this.pairs[k].c === 0) break;
+      if (this.pairs[k].c === 5) { h = this.pairs[k].v.trim(); break; }
+    }
+    this._blockRecOwner = h; this._blockRecNewTable = false;
+  } else {
+    // 원본에 BLOCK_RECORD 테이블이 없으면 TABLES 섹션 끝에 새로 만든다
+    this._blockRecOwner = this.nextHandle(); this._blockRecNewTable = true;
+  }
+};
+/* 블록 하나를 정의한다 — BLOCK_RECORD 항목과 BLOCK ~ ENDBLK 정의를 모았다가 finish()에서 원본에 끼워 넣는다.
+   buildBody() 안에서 부르는 addLine/addCircle/addCalloutText 는 이 블록의 소유자(330 = BLOCK_RECORD 핸들)로 들어간다 */
+DxfWriter.prototype.addBlockDef = function(name, buildBody){
+  this.initBlockRecordTable();
+  const recHandle = this.modern ? this.nextHandle() : null;
+  const blkHandle = this.modern ? this.nextHandle() : null;
+  const endHandle = this.modern ? this.nextHandle() : null;
+  const saveLines = this.entLines, saveOwner = this.modelOwner;
+  const body = [];
+  this.entLines = body;
+  if (this.modern) this.modelOwner = recHandle;
+  try { buildBody(); } finally { this.entLines = saveLines; this.modelOwner = saveOwner; }
+  const w = (arr, c, v) => { arr.push(pad3(c)); arr.push(String(v)); };
+  if (this.modern) {
+    w(this.pendingBlockRecords, 0, 'BLOCK_RECORD');
+    w(this.pendingBlockRecords, 5, recHandle);
+    w(this.pendingBlockRecords, 330, this._blockRecOwner || '0');
+    w(this.pendingBlockRecords, 100, 'AcDbSymbolTableRecord');
+    w(this.pendingBlockRecords, 100, 'AcDbBlockTableRecord');
+    w(this.pendingBlockRecords, 2, name);
+    w(this.pendingBlockRecords, 340, '0');
+    w(this.pendingBlockRecords, 70, '0');
+    w(this.pendingBlockRecords, 280, '1');
+    w(this.pendingBlockRecords, 281, '0');
+    this.pendingBlockCount++;
+  }
+  w(this.pendingBlocks, 0, 'BLOCK');
+  if (this.modern) {
+    w(this.pendingBlocks, 5, blkHandle);
+    w(this.pendingBlocks, 330, recHandle);
+    w(this.pendingBlocks, 100, 'AcDbEntity');
+    w(this.pendingBlocks, 8, '0');
+    w(this.pendingBlocks, 100, 'AcDbBlockBegin');
+  } else {
+    w(this.pendingBlocks, 8, '0');
+  }
+  w(this.pendingBlocks, 2, name);
+  w(this.pendingBlocks, 70, '0');
+  w(this.pendingBlocks, 10, '0.0');
+  w(this.pendingBlocks, 20, '0.0');
+  w(this.pendingBlocks, 30, '0.0');
+  w(this.pendingBlocks, 3, name);
+  w(this.pendingBlocks, 1, '');
+  for (const ln of body) this.pendingBlocks.push(ln);
+  w(this.pendingBlocks, 0, 'ENDBLK');
+  if (this.modern) {
+    w(this.pendingBlocks, 5, endHandle);
+    w(this.pendingBlocks, 330, recHandle);
+    w(this.pendingBlocks, 100, 'AcDbEntity');
+    w(this.pendingBlocks, 8, '0');
+    w(this.pendingBlocks, 100, 'AcDbBlockEnd');
+  } else {
+    w(this.pendingBlocks, 8, '0');
+  }
+  return name;
+};
+/* 모델 공간(ENTITIES)에 블록 참조(INSERT)를 (0, 0, 0)에 배치한다 — 레이어 0 */
+DxfWriter.prototype.addInsert = function(name, layer){
+  const e = [];
+  const w = (c, v) => { e.push(pad3(c)); e.push(String(v)); };
+  w(0, 'INSERT');
+  if (this.modern) {
+    w(5, this.nextHandle());
+    if (this.modelOwner) w(330, this.modelOwner);
+    w(100, 'AcDbEntity');
+  }
+  w(8, layer);
+  if (this.modern) w(100, 'AcDbBlockReference');
+  w(2, name);
+  w(10, '0.0'); w(20, '0.0'); w(30, '0.0');
+  for (const ln of e) this.entLines.push(ln);
+};
+/* 모아 둔 블록 정의를 원본 DXF의 BLOCK_RECORD 테이블(ENDTAB 직전)과 BLOCKS 섹션(ENDSEC 직전)에 끼워 넣는다.
+   원본에 BLOCKS 섹션이 없으면 ENTITIES 섹션 앞에 BLOCKS 섹션을 만들어 넣는다 */
+DxfWriter.prototype.flushBlocks = function(){
+  if (!this.pendingBlocks.length) return;
+  if (this.modern && this.pendingBlockRecords.length) {
+    const tr = this.tableInfo('BLOCK_RECORD');
+    if (tr) {
+      this.ops.push({ start: this.pairs[tr.end].line, end: this.pairs[tr.end].line, lines: this.pendingBlockRecords, order: this.ops.length });
+      if (tr.countPair !== null) {
+        const cp = this.pairs[tr.countPair];
+        const cur = parseInt(cp.v.trim(), 10) || tr.recs.length;
+        this.ops.push({ start: cp.line + 1, end: cp.line + 2, lines: [String(cur + this.pendingBlockCount)], order: this.ops.length });
+      }
+    } else if (this._blockRecNewTable) {
+      const ts = this.sectionRange('TABLES');
+      if (ts) {
+        const L = [];
+        const w = (c, v) => { L.push(pad3(c)); L.push(String(v)); };
+        w(0, 'TABLE'); w(2, 'BLOCK_RECORD'); w(5, this._blockRecOwner); w(330, '0'); w(100, 'AcDbSymbolTable'); w(70, String(this.pendingBlockCount));
+        for (const ln of this.pendingBlockRecords) L.push(ln);
+        w(0, 'ENDTAB');
+        this.ops.push({ start: this.pairs[ts.end].line, end: this.pairs[ts.end].line, lines: L, order: this.ops.length });
+      }
+    }
+  }
+  const bs = this.sectionRange('BLOCKS');
+  if (bs) {
+    this.ops.push({ start: this.pairs[bs.end].line, end: this.pairs[bs.end].line, lines: this.pendingBlocks, order: this.ops.length });
+  } else {
+    const es = this.sectionRange('ENTITIES');
+    if (es) {
+      const secPair = this.pairs[es.start - 2];
+      const L = [pad3(0), 'SECTION', pad3(2), 'BLOCKS'];
+      for (const ln of this.pendingBlocks) L.push(ln);
+      L.push(pad3(0), 'ENDSEC');
+      this.ops.push({ start: secPair.line, end: secPair.line, lines: L, order: this.ops.length });
+    }
+  }
+};
 DxfWriter.prototype.ent = function(type, layer, color, body){
   const L = [];
   L.push(pad3(0), type);
@@ -2571,6 +2729,7 @@ DxfWriter.prototype.setHeaderPoint = function(name, x, y){
   }
 };
 DxfWriter.prototype.finish = function(ext){
+  this.flushBlocks();
   const es = this.sectionRange('ENTITIES');
   if (es) this.ops.push({ start: this.pairs[es.end].line, end: this.pairs[es.end].line, lines: this.entLines, order: this.ops.length });
   if (this.modern) {
@@ -2596,6 +2755,33 @@ DxfWriter.prototype.finish = function(ext){
   if (this.encoding === 'euc-kr') return encodeEucKr(outText);
   return outText;
 };
+
+/* 배근기호(지시선 LINE · o 마커 CIRCLE · NO 원 CIRCLE · 번호/부호 TEXT)를 같은 NO 번호끼리
+   하나의 BLOCK(DY_BAR_NO{no})으로 묶어 정의하고, 모델 공간에는 그 INSERT만 (0, 0, 0)에 놓는다.
+   두 구역에 같은 번호가 있어도 같은 블록 하나에 다 들어가서, 블록을 누르면 한꺼번에 선택된다 */
+function emitCalloutBlocks(W, callouts){
+  const byNo = new Map();
+  for (const c of callouts) {
+    const no = c.group.no;
+    if (!byNo.has(no)) byNo.set(no, []);
+    byNo.get(no).push(c);
+  }
+  for (const [no, list] of byNo) {
+    const name = W.uniqueBlockName('DY_BAR_NO' + no);
+    W.addBlockDef(name, () => {
+      for (const c of list) {
+        const col = c.color, tcol = c.textColor;
+        const lc = c.layerCall || L_CALL, lt = c.layerTxt || L_CALLTXT;
+        for (const sg of c.lines) W.addLine(sg[0], sg[1], sg[2], sg[3], lc, col);
+        for (const mk of c.markers) W.addCircle(mk.x, mk.y, CALL_MARK_R, lc, col);
+        W.addCircle(c.cx, c.cy, CALL_R, lc, col);
+        W.addCalloutText(String(c.group.no), c.cx, c.cy, 1, 2, CALL_STYLE, CALL_TH, CALL_WF, tcol, lt);
+        W.addCalloutText(c.label, c.labelX, c.cy, c.labelAlign, 2, CALL_STYLE, CALL_TH, CALL_WF, tcol, lt);
+      }
+    });
+    W.addInsert(name, '0');
+  }
+}
 
 function buildDrawingDxf(){
   if (!state.rawText) return buildDxf();
@@ -2627,17 +2813,7 @@ function buildDrawingDxf(){
   ]);
   W.modelOwner = W.findModelOwner();
 
-  if (callRes) {
-    for (const c of callRes.callouts) {
-      const col = c.color, tcol = c.textColor;
-      const lc = c.layerCall || L_CALL, lt = c.layerTxt || L_CALLTXT;
-      for (const sg of c.lines) W.addLine(sg[0], sg[1], sg[2], sg[3], lc, col);
-      for (const mk of c.markers) W.addCircle(mk.x, mk.y, CALL_MARK_R, lc, col);
-      W.addCircle(c.cx, c.cy, CALL_R, lc, col);
-      W.addCalloutText(String(c.group.no), c.cx, c.cy, 1, 2, CALL_STYLE, CALL_TH, CALL_WF, tcol, lt);
-      W.addCalloutText(c.label, c.labelX, c.cy, c.labelAlign, 2, CALL_STYLE, CALL_TH, CALL_WF, tcol, lt);
-    }
-  }
+  if (callRes) emitCalloutBlocks(W, callRes.callouts);
 
   const tableX = callRes ? callRes.table.x : Math.max(bbox.maxX, bbox.minX) + 1200;
   const tableOY = callRes ? callRes.table.y : bbox.maxY - L.topY;
@@ -3383,63 +3559,15 @@ function buildCalloutsDxf(){
     if (layerNames.indexOf(lt) < 0) layerNames.push(lt);
   }
   const bp = JSON.parse($('dxf-bp').textContent);
-  let handle = 0x100;
-  const nextHandle = () => (handle++).toString(16).toUpperCase();
-  const chunks = [];
-  const P = (code, val) => pad3(code) + '\n' + val + '\n';
-
-  function addLine(x1, y1, x2, y2, layer, color){
-    let s = P(0, 'LINE') + P(5, nextHandle()) + P(330, '17') + P(100, 'AcDbEntity') + P(8, layer);
-    if (color !== null && color !== undefined) s += P(62, color);
-    s += P(100, 'AcDbLine');
-    s += P(10, numStr(x1)) + P(20, numStr(y1)) + P(30, '0.0');
-    s += P(11, numStr(x2)) + P(21, numStr(y2)) + P(31, '0.0');
-    chunks.push(s);
-  }
-  function addCircle(cx, cy, r, layer, color){
-    let s = P(0, 'CIRCLE') + P(5, nextHandle()) + P(330, '17') + P(100, 'AcDbEntity') + P(8, layer);
-    if (color !== null && color !== undefined) s += P(62, color);
-    s += P(100, 'AcDbCircle');
-    s += P(10, numStr(cx)) + P(20, numStr(cy)) + P(30, '0.0') + P(40, numStr(r));
-    chunks.push(s);
-  }
-  function addAlignText(text, x, y, halign, valign, layer, style, height, width, color){
-    text = String(text).replace(/[\r\n]+/g, ' ').slice(0, 120);
-    let s = P(0, 'TEXT') + P(5, nextHandle()) + P(330, '17') + P(100, 'AcDbEntity') + P(8, layer);
-    if (color !== null && color !== undefined) s += P(62, color);
-    s += P(100, 'AcDbText');
-    s += P(10, numStr(x)) + P(20, numStr(y - height / 2)) + P(30, '0.0');
-    s += P(40, String(height)) + P(1, text) + P(7, style) + P(41, numStr(width));
-    s += P(72, String(halign)) + P(11, numStr(x)) + P(21, numStr(y)) + P(31, '0.0');
-    s += P(100, 'AcDbText') + P(73, String(valign));
-    chunks.push(s);
-  }
-
-  for (const c of callRes.callouts) {
-    const col = c.color, tcol = c.textColor;
-    const lc = c.layerCall || L_CALL, lt = c.layerTxt || L_CALLTXT;
-    for (const sg of c.lines) addLine(sg[0], sg[1], sg[2], sg[3], lc, col);
-    for (const mk of c.markers) addCircle(mk.x, mk.y, CALL_MARK_R, lc, col);
-    addCircle(c.cx, c.cy, CALL_R, lc, col);
-    addAlignText(String(c.group.no), c.cx, c.cy, 1, 2, lt, CALL_STYLE, CALL_TH, CALL_WF, tcol);
-    addAlignText(c.label, c.labelX, c.cy, c.labelAlign, 2, lt, CALL_STYLE, CALL_TH, CALL_WF, tcol);
-  }
-
-  let head = bp.head;
+  // 표 DXF와 같은 고정 골격(AC1021 · TABLES/BLOCKS/ENTITIES)에 레이어·글자 스타일·배근기호 블록을 넣는다
+  const W = new DxfWriter(bp.head + bp.tail, 'utf-8');
+  W.modelOwner = W.findModelOwner();
   // 배근넘버.dxf 양식과 같은 레이어 색: 지시선 7, 글자 3
-  head = addBoilerplateLayers(head, layerNames.map(nm => ({ name: nm, color: nm.indexOf('-DY-TEX-BAR') === 0 ? 3 : 7 })));
-  head = addBoilerplateStyle(head, { name: CALL_STYLE, font: 'romans.shx', bigfont: 'ghs.shx', width: 0.7 });
+  W.ensureLayers(layerNames.map(nm => ({ name: nm, color: nm.indexOf('-DY-TEX-BAR') === 0 ? 3 : 7 })));
+  W.ensureStyles([{ name: CALL_STYLE, font: 'romans.shx', bigfont: 'ghs.shx', width: 0.7 }]);
+  emitCalloutBlocks(W, callRes.callouts);
   const ce = callRes.callExt || { minX: 0, minY: 0, maxX: 0, maxY: 0 };
-  const seed = handle.toString(16).toUpperCase();
-  let out = head
-    .replace('__HANDSEED__', seed)
-    .replace('__MINX__', numStr(ce.minX))
-    .replace('__MINY__', numStr(ce.minY))
-    .replace('__MAXX__', numStr(ce.maxX))
-    .replace('__MAXY__', numStr(ce.maxY));
-  out += chunks.join('');
-  out += bp.tail;
-  return out;
+  return W.finish(ce);
 }
 
 /* ============================================================
