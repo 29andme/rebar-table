@@ -432,13 +432,18 @@ const CALL_WF = 0.7;
 const CALL_STYLE = '-SJ-GHS';
 const L_CALL = '-DY-지시선';
 const L_CALLTXT = '-DY-TEX-BAR';
-const CALL_DIST = 300;       // 도면 바운딩 박스 → 첫 줄 원 중심까지
+const CALL_DIST = 300;       // 도면 바운딩 박스 안쪽 여백 → 첫 줄 원까지의 최소 거리
 const CALL_STEP = 190;       // 충돌 시 바깥 줄로 밀 때 간격
 const CALL_SLIDE = 200;      // 같은 줄에서 열으로 미는 간격
 const CALL_GAP = 40;         // 분배선 여유
 const CALL_MARK_R = 18;      // o 마커(해당 철근을 가리키는 작은 원) 반지름
 const CALL_BUS_OFF = 90;     // 도면 바운딩 박스 → 모선(버스 라인) 거리
-const CALL_BUS_LANE = 55;    // 모선이 겹칠 때 바깥 레인 간격
+const CALL_BUS_LANE = 110;   // NO별 모선 레인 간격 (모선이 서로 겹치지 않게)
+const CALL_DROP_OFFS = [0, 30, -30, 60, -60, 90, -90];  // 같은 x/y로 인출선이 겹칠 때 NO별 오프셋
+const CALL_COLORS = [2, 3, 4, 6, 1, 5, 30, 140];        // NO별 지시선 ACI 색 (노랑·초록·시안·마젠타·빨강·파랑·주황·하늘)
+const CALL_COLOR_HEX = { 1:'#c62828', 2:'#9a7b00', 3:'#15803d', 4:'#0e7490', 5:'#1d4ed8', 6:'#a21caf', 30:'#c2410c', 140:'#0284c7' };
+function calloutColorOf(no){ return CALL_COLORS[(Math.max(1, no | 0) - 1) % CALL_COLORS.length]; }
+function calloutHex(aci){ return CALL_COLOR_HEX[aci] || aciColor(aci, 7); }
 const MAX_GROUP_GAP = 600;   // 같은 묶음으로 볼 최대 간격
 const SPACING_TOL = 5;       // 간격 균일 오차(mm)
 
@@ -1025,7 +1030,13 @@ function computeModel(){
     r.autoHook = hookKeys.has(r.key);             // 갈고리 레이어에서 자동 인식
     const hk = getHookCfg(r);
     r.hookAmt = hk.amt; r.hookDir = hk.dir; r.hookEnds = hk.ends;
-    r.hookTotal = (hk.ends > 0 && hk.amt > 0) ? Math.round(hk.amt * hk.ends * 100) / 100 : 0;
+    r.hookOn = (hk.ends > 0 && hk.amt > 0);
+    // 표양식 갈고리.dxf 보정: 125 아래로는 끝마다 -30, 195 위로는 끝마다 +30
+    // (125 한쪽 125-30=+95, 125 양쪽 250-60=+190, 195 한쪽 195+30=+225, 195 양쪽 390+60=+450)
+    r.hookCorrPerEnd = (r.hookOn && hk.amt === hk.dir) ? (hk.dir === 195 ? 30 : -30) : 0;   // 직접 입력한 길이는 보정 없음
+    r.hookNominal = r.hookOn ? Math.round(hk.amt * hk.ends * 100) / 100 : 0;                  // 도면 형상 그대로의 길이(125·195)
+    r.hookCorr = Math.round(r.hookCorrPerEnd * hk.ends * 100) / 100;                          // 보정 합계(-30/-60/+30/+60)
+    r.hookTotal = Math.round((r.hookNominal + r.hookCorr) * 100) / 100;                       // 실제 합산 길이
     r.len = r.baseLen + r.anchor + r.hookTotal;   // 앵커(절곡) + 갈고리 길이 합산
     r.sub = r.len * r.count / 1000;
   });
@@ -1126,11 +1137,15 @@ function updateAnchorRows(model){
     const num = row.querySelector('input');
     if (num && document.activeElement !== num) num.value = r.anchor ? String(r.anchor) : '';
     const calc = row.querySelector('.acalc');
-    if (r.anchor > 0 || r.hookTotal > 0) {
-      const parts = [String(r.baseLen)];
-      if (r.anchor > 0) parts.push(numStr(r.anchor));
-      if (r.hookTotal > 0) parts.push(numStr(r.hookTotal));
-      calc.innerHTML = parts.join(' + ') + ' = <b>' + numStr(r.len) + ' mm</b> · ' + r.count + '개 → ' + fmt3(r.sub) + ' m';
+    if (r.anchor > 0 || r.hookOn) {
+      let expr = String(r.baseLen);
+      if (r.anchor > 0) expr += ' + ' + numStr(r.anchor);
+      if (r.hookOn) {
+        expr += ' + ' + numStr(r.hookAmt) + (r.hookEnds === 2 ? '×2' : '');
+        if (r.hookCorr > 0) expr += ' + ' + numStr(r.hookCorr);
+        else if (r.hookCorr < 0) expr += ' - ' + numStr(Math.abs(r.hookCorr));
+      }
+      calc.innerHTML = expr + ' = <b>' + numStr(r.len) + ' mm</b> · ' + r.count + '개 → ' + fmt3(r.sub) + ' m';
     } else calc.textContent = '앵커 없음 · ' + r.baseLen + 'mm × ' + r.count + '개 → ' + fmt3(r.sub) + ' m';
   }
 }
@@ -1227,16 +1242,18 @@ function updateHookRows(model){
   const rowsEls = box.querySelectorAll('.hook-row');
   for (let idx = 0; idx < rowsEls.length && idx < model.rows.length; idx++) {
     const row = rowsEls[idx], r = model.rows[idx];
-    row.querySelectorAll('.seg-btn[data-ends]').forEach(b => b.classList.toggle('on', Number(b.dataset.ends) === r.hookEnds && (Number(b.dataset.ends) === 0 || r.hookTotal > 0 || r.hookAmt > 0)));
+    row.querySelectorAll('.seg-btn[data-ends]').forEach(b => b.classList.toggle('on', Number(b.dataset.ends) === r.hookEnds && (Number(b.dataset.ends) === 0 || r.hookOn)));
     row.querySelectorAll('.seg-btn[data-dir]').forEach(b => b.classList.toggle('on', Number(b.dataset.dir) === r.hookDir));
     const num = row.querySelector('input');
     if (num && document.activeElement !== num) num.value = r.hookAmt ? String(r.hookAmt) : '';
     const calc = row.querySelector('.acalc');
-    if (r.hookTotal > 0) {
-      const parts = [String(r.baseLen)];
-      if (r.anchor > 0) parts.push(numStr(r.anchor));
-      parts.push(numStr(r.hookAmt) + (r.hookEnds === 2 ? '×2' : ''));
-      calc.innerHTML = parts.join(' + ') + ' = <b>' + numStr(r.len) + ' mm</b> · ' + r.count + '개 → ' + fmt3(r.sub) + ' m';
+    if (r.hookOn) {
+      let expr = String(r.baseLen);
+      if (r.anchor > 0) expr += ' + ' + numStr(r.anchor);
+      expr += ' + ' + numStr(r.hookAmt) + (r.hookEnds === 2 ? '×2' : '');
+      if (r.hookCorr > 0) expr += ' + ' + numStr(r.hookCorr);
+      else if (r.hookCorr < 0) expr += ' - ' + numStr(Math.abs(r.hookCorr));
+      calc.innerHTML = expr + ' = <b>' + numStr(r.len) + ' mm</b> · ' + r.count + '개 → ' + fmt3(r.sub) + ' m';
     } else {
       calc.textContent = '갈고리 없음 · ' + r.baseLen + 'mm × ' + r.count + '개 → ' + fmt3(r.sub) + ' m';
     }
@@ -1352,12 +1369,12 @@ function buildGroups(model){
    ============================================================ */
 function clamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
 function markersOnBars(g, side){
-  // 변(상/하/좌/우)을 향해 지시선이 나가는 자리: 철근 진행 방향이 변을 향하면 끝점, 가로지르면 중점
+  // o 마커는 철근 선분 길이의 30%~70% 안에서 NO마다 다른 비율의 자리에 놓는다
+  // → 서로 다른 NO의 마커·인출선이 같은 점·같은 선에 몰리지 않는다
+  const f = 0.30 + 0.40 * (((g.no * 3) % 7) + 0.5) / 7;
   return g.items.map(it => {
-    if (side === 'top') return it.vertical ? { x: it.mx, y: Math.max(it.y1, it.y2) } : { x: it.mx, y: it.my };
-    if (side === 'bottom') return it.vertical ? { x: it.mx, y: Math.min(it.y1, it.y2) } : { x: it.mx, y: it.my };
-    if (side === 'left') return it.vertical ? { x: it.mx, y: it.my } : { x: Math.min(it.x1, it.x2), y: it.my };
-    return it.vertical ? { x: it.mx, y: it.my } : { x: Math.max(it.x1, it.x2), y: it.my };
+    if (it.vertical) return { x: it.mx, y: it.i0 + f * it.slen };
+    return { x: it.i0 + f * it.slen, y: it.my };
   });
 }
 /* 점 (px,py)에서 큰 원 가장자리까지 L자(또는 직선) 지시선 */
@@ -1450,12 +1467,12 @@ function computeCallouts(model){
     ? { x0: cx - R - 30 - tw - 25, x1: cx + R + 25, y0: cy - R - 25, y1: cy + R + 25 }
     : { x0: cx - R - 25, x1: cx + R + 30 + tw + 25, y0: cy - R - 25, y1: cy + R + 25 });
   const placedRects = [];   // 이미 놓은 원·글자
-  const occupied = [inflate({ x0: bbox.minX, y0: bbox.minY, x1: bbox.maxX, y1: bbox.maxY }, 45)];   // 도면 본체만 비켜 놓는다 (표는 다 그린 뒤 오른쪽으로) 
+  const occupied = [inflate({ x0: bbox.minX, y0: bbox.minY, x1: bbox.maxX, y1: bbox.maxY }, 45)];   // 도면 본체만 비켜 놓는다 (표는 다 그린 뒤 오른쪽으로)
   const hitsAll = a => occupied.some(b => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0)
                     || placedRects.some(b => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0);
   const isV = side => (side === 'top' || side === 'bottom');
 
-  // 변마다 이미 놓은 넘버 수를 세어 한쪽으로 몰리지 않게 고른다
+  // 변마다 이미 배정한 넘버 수를 세어 한쪽으로 몰리지 않게 고른다
   const sideLoad = { top: 0, bottom: 0, left: 0, right: 0 };
   function sideOrder(g){
     const hasV = g.items.some(it => it.vertical), hasH = g.items.some(it => !it.vertical);
@@ -1467,37 +1484,93 @@ function computeCallouts(model){
       left: d.left + (hasV && !hasH ? PEN : 0) + sideLoad.left * 140,
       right: d.right + (hasV && !hasH ? PEN : 0) + sideLoad.right * 140
     };
-    const base = ['top', 'bottom', 'left', 'right'];
-    return base.map((s, i) => ({ s: s, sc: sc[s], i: i })).sort((a, b) => (a.sc - b.sc) || (a.i - b.i)).map(x => x.s);
+    return ['top', 'bottom', 'left', 'right'].map((s, i) => ({ s: s, sc: sc[s], i: i }))
+      .sort((a, b) => (a.sc - b.sc) || (a.i - b.i)).map(x => x.s);
   }
 
-  // 모선(버스 라인) — 같은 변에서 구간이 겹치면 바깥 레인으로 밀어 낸다
-  const busSpans = { top: [], bottom: [], left: [], right: [] };
-  function busLane(side, a0, a1){
-    const used = busSpans[side];
-    for (let lane = 0; lane < 3; lane++) {
-      if (!used.some(u => u.lane === lane && a0 < u.a1 + 30 && a1 > u.a0 - 30)) return lane;
-    }
-    return 2;
+  // ---- 1) 측면 배정 + o 마커(선분의 30~70%, NO마다 다른 비율) ----
+  const queue = [];
+  for (const g of groups) {
+    const label = g.count + '-' + g.spec + ((settings.autoSpacing && g.spacing) ? '@' + g.spacing : '') + suffix;
+    const tw = twOf(label);
+    const side = sideOrder(g)[0];
+    sideLoad[side]++;
+    queue.push({ g: g, label: label, tw: tw, side: side, mk: markersOnBars(g, side) });
   }
-  const busCoord = (side, lane) => {
+
+  // ---- 2) 모선(버스 라인) 레인 — 같은 변의 NO마다 한 줄씩, 110mm 간격으로 바깥으로 ----
+  const sideCount = { top: 0, bottom: 0, left: 0, right: 0 };
+  queue.forEach(q => { q.lane = sideCount[q.side]++; });
+  const busCoordOf = (side, lane) => {
     const off = CALL_BUS_OFF + lane * CALL_BUS_LANE;
     return side === 'top' ? bbox.maxY + off : side === 'bottom' ? bbox.minY - off
          : side === 'left' ? bbox.minX - off : bbox.maxX + off;
   };
+  // 큰 원은 그 변의 가장 바깥 모선보다 더 바깥에서 시작한다
+  const innerEdgeOf = side => {
+    const n = sideCount[side];
+    const outerBus = CALL_BUS_OFF + Math.max(0, n - 1) * CALL_BUS_LANE;
+    return Math.max(CALL_DIST, outerBus + R + 100);
+  };
 
-  function findSpot(side, tw, anchorA, g){
-    const vs = isV(side);
-    const lo0 = (vs ? bbox.minX : bbox.minY), hi0 = (vs ? bbox.maxX : bbox.maxY);
+  // ---- 3) 인출선(마커 → 모선) 좌표가 다른 NO와 겹치면 ±30·60… 으로 비킨다 ----
+  const usedDrops = { top: [], bottom: [], left: [], right: [] };
+  function chooseDrops(q){
+    const side = q.side, vs = isV(side), prev = usedDrops[side];
+    return q.mk.map(m => {
+      const v = vs ? m.x : m.y;
+      for (const o of CALL_DROP_OFFS) {
+        const c = Math.round((v + o) * 100) / 100;
+        if (!prev.some(u => Math.abs(u - c) < 44)) return { coord: c, off: o };
+      }
+      return { coord: Math.round(v * 100) / 100, off: 0 };
+    });
+  }
+
+  // ---- 4) 지시선: 마커 → (짧은 스텁) → 인출선 → 모선 → 큰 원 ----
+  function buildLeader(q, cx, cy, drops){
+    const side = q.side, vs = isV(side), busC = busCoordOf(side, q.lane);
+    const segs = [];
+    if (vs) {
+      for (let i = 0; i < q.mk.length; i++) {
+        const m = q.mk[i], dx = drops[i].coord;
+        if (Math.abs(dx - m.x) > 0.5) segs.push([m.x, m.y, dx, m.y]);
+        segs.push([dx, m.y, dx, busC]);
+      }
+      const xs = drops.map(d => d.coord).concat([cx]);
+      const bx0 = Math.min.apply(null, xs), bx1 = Math.max.apply(null, xs);
+      const bus = (bx1 - bx0 > 0.5) ? [bx0, busC, bx1, busC] : null;
+      if (bus) segs.push(bus);
+      const sign = cy > busC ? 1 : -1;
+      segs.push([cx, busC, cx, cy - sign * R]);
+      return { segs: segs, bus: bus };
+    }
+    for (let i = 0; i < q.mk.length; i++) {
+      const m = q.mk[i], dy = drops[i].coord;
+      if (Math.abs(dy - m.y) > 0.5) segs.push([m.x, m.y, m.x, dy]);
+      segs.push([m.x, dy, busC, dy]);
+    }
+    const ys = drops.map(d => d.coord).concat([cy]);
+    const by0 = Math.min.apply(null, ys), by1 = Math.max.apply(null, ys);
+    const bus = (by1 - by0 > 0.5) ? [busC, by0, busC, by1] : null;
+    if (bus) segs.push(bus);
+    const sign = cx > busC ? 1 : -1;
+    segs.push([busC, cy, cx - sign * R, cy]);
+    return { segs: segs, bus: bus };
+  }
+
+  // ---- 5) 원 자리 찾기 + 배치 ----
+  for (const q of queue) {
+    const g = q.g, side = q.side, vs = isV(side), tw = q.tw;
+    const drops = chooseDrops(q);
+    const aVals = q.mk.map(m => vs ? m.x : m.y);
+    const anchorA = aVals.reduce((s, v) => s + v, 0) / aVals.length;
+    const lo0 = vs ? bbox.minX : bbox.minY, hi0 = vs ? bbox.maxX : bbox.maxY;
     const baseA = clamp(anchorA, lo0, hi0);
-    const lo = lo0 - 400, hi = hi0 + 400;
-    const mk = markersOnBars(g, side);
-    const aVals = mk.map(m => vs ? m.x : m.y);
-    const a0 = Math.min.apply(null, aVals), a1 = Math.max.apply(null, aVals);
-    const busBase = busCoord(side, 0);
-    // 후보 자리: 기준 자리 → 일정 간격 슬라이드 → 이미 놓은 원·글자 옆에 딱 붙는 자리
+    const lo = lo0 - 800, hi = hi0 + 800;
+    const innerE = innerEdgeOf(side);
     const cand = [baseA];
-    for (let j = 1; j <= 14; j++) cand.push(baseA + j * CALL_SLIDE, baseA - j * CALL_SLIDE);
+    for (let j = 1; j <= 18; j++) cand.push(baseA + j * CALL_SLIDE, baseA - j * CALL_SLIDE);
     for (const b of placedRects) {
       if (vs) cand.push(b.x1 + R + 25 + 2, b.x0 - (R + 30 + tw + 25) - 2);
       else cand.push(b.y1 + R + 25 + 2, b.y0 - (R + 25) - 2);
@@ -1508,103 +1581,52 @@ function computeCallouts(model){
       if (a < lo || a > hi || seen.has(a)) continue;
       seen.add(a); list.push(a);
     }
-    list.sort((p, q) => Math.abs(p - baseA) - Math.abs(q - baseA));
-    for (let k = 0; k <= 18; k++) {
+    list.sort((p, q2) => Math.abs(p - baseA) - Math.abs(q2 - baseA));
+    let chosen = null;
+    for (let k = 0; k <= 18 && !chosen; k++) {
       for (const a of list) {
-        if (k > 0 && Math.abs(a - baseA) < 1) continue;   // 같은 자리 바깥 줄은 안쪽 원·글자를 가로지른다
+        if (k > 0 && Math.abs(a - baseA) < 1) continue;
+        const off = innerE + R + k * CALL_STEP;
         let cx, cy;
-        if (side === 'top') { cx = a; cy = bbox.maxY + CALL_DIST + k * CALL_STEP; }
-        else if (side === 'bottom') { cx = a; cy = bbox.minY - CALL_DIST - k * CALL_STEP; }
-        else if (side === 'left') { cx = bbox.minX - CALL_DIST - R - k * CALL_STEP; cy = a; }
-        else { cx = bbox.maxX + CALL_DIST + R + k * CALL_STEP; cy = a; }
+        if (side === 'top') { cx = a; cy = bbox.maxY + off; }
+        else if (side === 'bottom') { cx = a; cy = bbox.minY - off; }
+        else if (side === 'left') { cx = bbox.minX - off; cy = a; }
+        else { cx = bbox.maxX + off; cy = a; }
         const rect = rectOf(cx, cy, tw, side);
         if (hitsAll(rect)) continue;
-        const clearA = routeSegsA(side, cx, cy, g, mk, a0, a1, busBase).every(sg => !segHitsRects(sg, placedRects, 1));
-        const clearB = routeSegsB(side, cx, cy, g, mk, a0, a1, busBase).every(sg => !segHitsRects(sg, placedRects, 1));
-        if (!clearA && !clearB) continue;
-        return { cx: cx, cy: cy, mode: clearA ? 'A' : 'B', mk: mk, a0: a0, a1: a1 };
+        const lead = buildLeader(q, cx, cy, drops);
+        if (!lead.segs.every(sg => !segHitsRects(sg, placedRects, 1))) continue;
+        chosen = { cx: cx, cy: cy, rect: rect, lead: lead };
+        break;
       }
     }
-    return null;
-  }
-
-  for (const g of groups) {
-    const label = g.count + '-' + g.spec + ((settings.autoSpacing && g.spacing) ? '@' + g.spacing : '') + suffix;
-    const tw = twOf(label);
-    const order = sideOrder(g);
-    let chosen = null;
-    for (const sd of order) {
-      const mk0 = markersOnBars(g, sd);
-      const vs = isV(sd);
-      const anchorA = mk0.reduce((s, m) => s + (vs ? m.x : m.y), 0) / mk0.length;
-      const pt = findSpot(sd, tw, anchorA, g);
-      if (pt) { chosen = Object.assign({ side: sd }, pt); break; }
-    }
     if (!chosen) {
-      const sd = order[0], mk0 = markersOnBars(g, sd), vs = isV(sd);
-      const anchorA = mk0.reduce((s, m) => s + (vs ? m.x : m.y), 0) / mk0.length;
-      const far = CALL_DIST + 16 * CALL_STEP;
-      const cy0 = sd === 'top' ? bbox.maxY + far : sd === 'bottom' ? bbox.minY - far
-                : sd === 'left' ? bbox.minX - far - R : bbox.maxX + far + R;
-      const aVals = mk0.map(m => vs ? m.x : m.y);
-      chosen = { side: sd, cx: vs ? anchorA : cy0, cy: vs ? cy0 : anchorA, mode: 'A', mk: mk0,
-        a0: Math.min.apply(null, aVals), a1: Math.max.apply(null, aVals) };
+      const off = innerE + R + 16 * CALL_STEP;
+      let cx, cy;
+      if (side === 'top') { cx = baseA; cy = bbox.maxY + off; }
+      else if (side === 'bottom') { cx = baseA; cy = bbox.minY - off; }
+      else if (side === 'left') { cx = bbox.minX - off; cy = baseA; }
+      else { cx = bbox.maxX + off; cy = baseA; }
+      chosen = { cx: cx, cy: cy, rect: rectOf(cx, cy, tw, side), lead: buildLeader(q, cx, cy, drops) };
     }
-    sideLoad[chosen.side]++;
-    const side = chosen.side, cx = chosen.cx, cy = chosen.cy, markers = chosen.mk, vs = isV(side);
-    const a0 = chosen.a0, a1 = chosen.a1;
-    const rect = rectOf(cx, cy, tw, side);
+    const cx = chosen.cx, cy = chosen.cy, rect = chosen.rect;
     placedRects.push(rect);
+    for (const d of drops) if (!usedDrops[side].some(u => Math.abs(u - d.coord) < 0.01)) usedDrops[side].push(d.coord);
     ext.minX = Math.min(ext.minX, rect.x0); ext.maxX = Math.max(ext.maxX, rect.x1);
     ext.minY = Math.min(ext.minY, rect.y0); ext.maxY = Math.max(ext.maxY, rect.y1);
     const call = {
-      group: g, label: label, tw: tw, rect: rect, side: side, cx: cx, cy: cy,
+      group: g, label: q.label, tw: tw, rect: rect, side: side, cx: cx, cy: cy,
       labelX: side === 'left' ? cx - R - 30 : cx + R + 30,
       labelAlign: side === 'left' ? 2 : 0,
-      markers: markers, lines: [], bus: null
+      markers: q.mk, lines: chosen.lead.segs, bus: chosen.lead.bus,
+      lane: q.lane, color: calloutColorOf(g.no)
     };
-    const lines = call.lines;
-    const a0c = vs ? a0 : a0, a1c = a1;
-    let span0 = a0c, span1 = a1c;
-    if (chosen.mode === 'B') {
-      if (vs) { span0 = Math.min(a0c, cx); span1 = Math.max(a1c, cx); }
-      else { span0 = Math.min(a0c, cy); span1 = Math.max(a1c, cy); }
-    }
-    const hasBus = (g.count > 1) && (a1 - a0) > 1;
-    let busC = busCoord(side, 0), lane = null;
-    if (hasBus || chosen.mode === 'B') {
-      lane = busLane(side, span0, span1);
-      busSpans[side].push({ lane: lane, a0: span0, a1: span1 });
-      busC = busCoord(side, lane);
-    }
-
-    if (g.count === 1) {
-      // 철근 1개 — o 마커에서 큰 원까지 지시선 하나만
-      const segs = chosen.mode === 'B' ? routeSegsB(side, cx, cy, g, markers, a0, a1, busC)
-                                       : linkSegsToCircle(markers[0].x, markers[0].y, cx, cy, side);
-      for (const sg of segs) lines.push(sg);
-    } else {
-      if (hasBus) {
-        call.bus = vs ? [a0, busC, a1, busC] : [busC, a0, busC, a1];
-        lines.push(call.bus);
-      }
-      // o 마커 → 모선 직교 연결선
-      for (const m of markers) {
-        if (vs) { if (Math.abs(m.y - busC) > 0.5) lines.push([m.x, m.y, m.x, busC]); }
-        else { if (Math.abs(m.x - busC) > 0.5) lines.push([m.x, m.y, busC, m.y]); }
-      }
-      // 모선 → 큰 원
-      const segs = chosen.mode === 'B' ? routeSegsB(side, cx, cy, g, markers, a0, a1, busC)
-                                       : linkSegsToCircle(vs ? clamp(cx, a0, a1) : busC, vs ? busC : clamp(cy, a0, a1), cx, cy, side);
-      for (const sg of segs) lines.push(sg);
-    }
-
     // 확인용 범위(ext)에 o 마커·지시선 점 포함
-    for (const m of markers) {
+    for (const m of q.mk) {
       ext.minX = Math.min(ext.minX, m.x - MK); ext.maxX = Math.max(ext.maxX, m.x + MK);
       ext.minY = Math.min(ext.minY, m.y - MK); ext.maxY = Math.max(ext.maxY, m.y + MK);
     }
-    for (const sg of lines) {
+    for (const sg of call.lines) {
       ext.minX = Math.min(ext.minX, sg[0], sg[2]); ext.maxX = Math.max(ext.maxX, sg[0], sg[2]);
       ext.minY = Math.min(ext.minY, sg[1], sg[3]); ext.maxY = Math.max(ext.maxY, sg[1], sg[3]);
     }
@@ -1952,6 +1974,7 @@ function buildDrawingDxf(){
     { name: L_CALLTXT, color: 3 },
     { name: L_BAR, color: 7 },
     { name: L_BARTXT, color: 7 },
+    { name: 'Defpoints', color: 7 },
     { name: '0. TEX', color: 7 },
     { name: 'BOM-REINFORCEMENT', color: 7 }
   ]);
@@ -1964,11 +1987,12 @@ function buildDrawingDxf(){
 
   if (callRes) {
     for (const c of callRes.callouts) {
-      for (const sg of c.lines) W.addLine(sg[0], sg[1], sg[2], sg[3], L_CALL, null);
-      for (const mk of c.markers) W.addCircle(mk.x, mk.y, CALL_MARK_R, L_CALL, null);
-      W.addCircle(c.cx, c.cy, CALL_R, L_CALL, null);
-      W.addCalloutText(String(c.group.no), c.cx, c.cy, 1, 2, CALL_STYLE, CALL_TH, CALL_WF, 3, L_CALLTXT);
-      W.addCalloutText(c.label, c.labelX, c.cy, c.labelAlign, 2, CALL_STYLE, CALL_TH, CALL_WF, 3, L_CALLTXT);
+      const col = c.color;
+      for (const sg of c.lines) W.addLine(sg[0], sg[1], sg[2], sg[3], L_CALL, col);
+      for (const mk of c.markers) W.addCircle(mk.x, mk.y, CALL_MARK_R, L_CALL, col);
+      W.addCircle(c.cx, c.cy, CALL_R, L_CALL, col);
+      W.addCalloutText(String(c.group.no), c.cx, c.cy, 1, 2, CALL_STYLE, CALL_TH, CALL_WF, col, L_CALLTXT);
+      W.addCalloutText(c.label, c.labelX, c.cy, c.labelAlign, 2, CALL_STYLE, CALL_TH, CALL_WF, col, L_CALLTXT);
     }
   }
 
@@ -2064,18 +2088,20 @@ function renderDrawingPreview(model){
       out.push('<polygon points="' + pts + '" fill="' + col + '" fill-opacity="0.25" stroke="' + col + '" ' + SW + '/>');
     }
   }
-  const GC = '#0b7a3b';
   if (settings.drawingNum && res.callouts.length) {
     for (const c of res.callouts) {
-      for (const sg of c.lines) out.push('<line x1="' + SX(sg[0]) + '" y1="' + SY(sg[1]) + '" x2="' + SX(sg[2]) + '" y2="' + SY(sg[3]) + '" stroke="' + GC + '" stroke-width="1.6" vector-effect="non-scaling-stroke"/>');
+      const ch = calloutHex(c.color);
+      for (const sg of c.lines) out.push('<line x1="' + SX(sg[0]) + '" y1="' + SY(sg[1]) + '" x2="' + SX(sg[2]) + '" y2="' + SY(sg[3]) + '" stroke="' + ch + '" stroke-width="1.7" vector-effect="non-scaling-stroke"/>');
     }
     for (const c of res.callouts) {
-      for (const mk of c.markers) out.push('<circle cx="' + SX(mk.x) + '" cy="' + SY(mk.y) + '" r="' + CALL_MARK_R + '" fill="#ffffff" fill-opacity="0.9" stroke="' + GC + '" stroke-width="1.5" vector-effect="non-scaling-stroke"/>');
+      const ch = calloutHex(c.color);
+      for (const mk of c.markers) out.push('<circle cx="' + SX(mk.x) + '" cy="' + SY(mk.y) + '" r="' + CALL_MARK_R + '" fill="#ffffff" fill-opacity="0.9" stroke="' + ch + '" stroke-width="1.6" vector-effect="non-scaling-stroke"/>');
     }
     for (const c of res.callouts) {
-      out.push('<circle cx="' + SX(c.cx) + '" cy="' + SY(c.cy) + '" r="' + CALL_R + '" fill="#ffffff" stroke="' + GC + '" stroke-width="1.6" vector-effect="non-scaling-stroke"/>');
-      out.push('<text x="' + SX(c.cx) + '" y="' + SY(c.cy) + '" font-size="' + (CALL_TH * 1.35).toFixed(1) + '" font-weight="600" fill="' + GC + '" text-anchor="middle" dominant-baseline="central" font-family="Pretendard, system-ui, sans-serif">' + c.group.no + '</text>');
-      out.push('<text x="' + SX(c.labelX) + '" y="' + SY(c.cy) + '" font-size="' + (CALL_TH * 1.35).toFixed(1) + '" fill="' + GC + '" text-anchor="' + (c.labelAlign === 2 ? 'end' : 'start') + '" dominant-baseline="central" font-family="Pretendard, system-ui, sans-serif" textLength="' + c.tw.toFixed(1) + '" lengthAdjust="spacingAndGlyphs">' + escapeHtml(c.label) + '</text>');
+      const ch = calloutHex(c.color);
+      out.push('<circle cx="' + SX(c.cx) + '" cy="' + SY(c.cy) + '" r="' + CALL_R + '" fill="#ffffff" stroke="' + ch + '" stroke-width="1.8" vector-effect="non-scaling-stroke"/>');
+      out.push('<text x="' + SX(c.cx) + '" y="' + SY(c.cy) + '" font-size="' + (CALL_TH * 1.35).toFixed(1) + '" font-weight="700" fill="' + ch + '" text-anchor="middle" dominant-baseline="central" font-family="Pretendard, system-ui, sans-serif">' + c.group.no + '</text>');
+      out.push('<text x="' + SX(c.labelX) + '" y="' + SY(c.cy) + '" font-size="' + (CALL_TH * 1.35).toFixed(1) + '" font-weight="600" fill="' + ch + '" text-anchor="' + (c.labelAlign === 2 ? 'end' : 'start') + '" dominant-baseline="central" font-family="Pretendard, system-ui, sans-serif" textLength="' + c.tw.toFixed(1) + '" lengthAdjust="spacingAndGlyphs">' + escapeHtml(c.label) + '</text>');
     }
   }
   if (res.table) {
@@ -2107,7 +2133,7 @@ function renderDrawingPreview(model){
           else if (p.t === 'line') out.push('<line x1="' + FTX(cell.cx + p.x1) + '" y1="' + FTY(cell.cy + p.y1) + '" x2="' + FTX(cell.cx + p.x2) + '" y2="' + FTY(cell.cy + p.y2) + '" stroke="' + BAR_C + '" stroke-width="1.2" vector-effect="non-scaling-stroke"/>');
           else if (p.t === 'arc') emitPoly(sampleArcPts(cell.cx + p.cx, cell.cy + p.cy, p.r, p.a1, p.a2));
           else if (p.t === 'poly') emitPoly(bulgePolyline(p.pts.map(v => [v[0] + cell.cx, v[1] + cell.cy, v[2]])));
-          else if (p.t === 'text') out.push('<text x="' + FTX(cell.cx + p.x) + '" y="' + FTY(cell.cy + p.y) + '" font-size="' + (p.h * 1.25).toFixed(1) + '" fill="' + BAR_C + '" text-anchor="' + ((p.halign === 1 || p.halign === 4) ? 'middle' : p.halign === 2 ? 'end' : 'start') + '" dominant-baseline="central" font-family="Pretendard, system-ui, sans-serif">' + escapeHtml(p.text) + '</text>');
+          else if (p.t === 'text') out.push('<text x="' + FTX(cell.cx + p.x) + '" y="' + FTY(cell.cy + p.y) + '" font-size="' + (p.h * 1.25).toFixed(1) + '" fill="' + (p.color === 6 ? '#a21caf' : BAR_C) + '" text-anchor="' + ((p.halign === 1 || p.halign === 4) ? 'middle' : p.halign === 2 ? 'end' : 'start') + '" dominant-baseline="' + ((p.halign === 0 && p.valign === 0) ? 'alphabetic' : 'central') + '" font-family="Pretendard, system-ui, sans-serif">' + escapeHtml(p.text) + '</text>');
         }
       }
     }
@@ -2144,7 +2170,7 @@ function renderPreview(opts){
 
   const model = computeModel();
   const nData = model.rows.length;
-  const hookCount = model.rows.filter(r => r.hookTotal > 0).length;
+  const hookCount = model.rows.filter(r => r.hookOn).length;
   const N = dataRowCount(nData, hookCount);
   const showForm = settings.includeForm || hookCount > 0;
 
@@ -2174,7 +2200,7 @@ function renderPreview(opts){
       const cells = SPEC_NAMES.map(s => (s === r.spec)
         ? '<td class="has">' + fmt3(r.sub) + '</td>'
         : '<td></td>').join('');
-      const formCell = showForm ? '<td class="formcell">' + (r.hookTotal > 0 ? formCellSVG(r) : '') + '</td>' : '';
+      const formCell = showForm ? '<td class="formcell">' + (r.hookOn ? formCellSVG(r) : '') + '</td>' : '';
       h += '<tr><td>' + r.no + '</td><td>' + r.count + '</td><td>' + r.len + '</td>' + cells + formCell + '</tr>';
     } else {
       h += '<tr class="pad"><td>&nbsp;</td><td></td><td></td>' + '<td></td>'.repeat(6) + (showForm ? '<td class="formcell"></td>' : '') + '</tr>';
@@ -2207,7 +2233,7 @@ function renderPreview(opts){
 /* 표 탭의 형태 칸 그림(SVG) — 칸 좌표(NO 원 중심 0,0)를 viewBox로 옮긴다 */
 function formCellSVG(row){
   const prims = hookCellPrims(row);
-  const out = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="-75 -75 595 500" role="img" aria-label="NO ' + row.no + ' 갈고리 철근 형태">'];
+  const out = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="-75 -75 595 590" role="img" aria-label="NO ' + row.no + ' 갈고리 철근 형태">'];
   const C = '#1d2025';
   for (const p of prims) {
     if (p.t === 'circle') out.push('<circle cx="' + p.cx.toFixed(1) + '" cy="' + (-p.cy).toFixed(1) + '" r="' + p.r + '" fill="none" stroke="' + C + '" stroke-width="4"/>');
@@ -2216,7 +2242,7 @@ function formCellSVG(row){
     else if (p.t === 'poly') out.push('<polyline points="' + bulgePolyline(p.pts).map(q => q[0].toFixed(1) + ',' + (-q[1]).toFixed(1)).join(' ') + '" fill="none" stroke="' + C + '" stroke-width="4"/>');
     else if (p.t === 'text') {
       const anchor = (p.halign === 1 || p.halign === 4) ? 'middle' : p.halign === 2 ? 'end' : 'start';
-      out.push('<text x="' + p.x.toFixed(1) + '" y="' + (-p.y).toFixed(1) + '" font-size="' + (p.h * 1.2).toFixed(1) + '" fill="' + C + '" text-anchor="' + anchor + '" dominant-baseline="central" font-family="Pretendard, system-ui, sans-serif">' + escapeHtml(p.text) + '</text>');
+      out.push('<text x="' + p.x.toFixed(1) + '" y="' + (-p.y).toFixed(1) + '" font-size="' + (p.h * 1.2).toFixed(1) + '" fill="' + (p.color === 6 ? '#a21caf' : C) + '" text-anchor="' + anchor + '" dominant-baseline="' + ((p.halign === 0 && p.valign === 0) ? 'alphabetic' : 'central') + '" font-family="Pretendard, system-ui, sans-serif">' + escapeHtml(p.text) + '</text>');
     }
   }
   out.push('</svg>');
@@ -2228,7 +2254,7 @@ function formCellSVG(row){
    ============================================================ */
 function getTableLayout(model){
   const nData = model.rows.length;
-  const hookCount = model.rows.filter(r => r.hookTotal > 0).length;
+  const hookCount = model.rows.filter(r => r.hookOn).length;
   const N = dataRowCount(nData, hookCount);
   const form = settings.includeForm || hookCount > 0;
   const Wtot = Math.round((X[9] + (form ? FORM_W : 0)) * 100) / 100;
@@ -2245,7 +2271,7 @@ function getTableLayout(model){
    ============================================================ */
 function hookCellPrims(row){
   const prims = [];
-  const addTxt = (text, x, y, halign, valign) => prims.push({ t:'text', text:String(text), x:x, y:y, halign:halign, valign:valign, h:HOOK_TH, w:HOOK_WF, style:'GHS', layer:L_BARTXT });
+  const addTxt = (text, x, y, halign, valign, color) => prims.push({ t:'text', text:String(text), x:x, y:y, halign:halign, valign:valign, h:HOOK_TH, w:HOOK_WF, style:'GHS', layer:L_BARTXT, color: color });
   prims.push({ t:'circle', cx:0, cy:0, r:HOOK_NO_R, layer:L_BAR });
   addTxt(row.no, 0, 0, 1, 2);
   const amt = row.hookAmt, straight = row.baseLen, ends = row.hookEnds, dir = row.hookDir;
@@ -2288,10 +2314,18 @@ function hookCellPrims(row){
       addTxt(amt, 439.7, -293.8, 4, 0);
     }
   }
+  // 표양식 갈고리.dxf의 Defpoints 글자 자리 그대로 — 갈고리 보정값(-30/-60/+30/+60)
+  if (row.hookCorr) {
+    const corrTxt = (row.hookCorr > 0 ? '+' : '') + numStr(row.hookCorr);
+    if (dir === 195) addTxt(corrTxt, 405.65, 15.58, 1, 2);
+    else addTxt(corrTxt, 429.8, 26.87, 1, 2);
+  }
+  // 최종 합산 길이 — 셀 왼쪽 아래(마젠타 6, 높이 48) · 도면·인쇄 모두 보이게 -DY-BAR-text07에 얹는다
+  prims.push({ t:'text', text:String(numStr(row.len)), x:-51.8, y:(dir === 195 ? -405.75 : -503.74), halign:0, valign:0, h:48, w:0.75, style:'GHS', layer:L_BARTXT, color:6 });
   return prims;
 }
 function formCells(model, L){
-  const rows = model.rows.filter(r => r.hookTotal > 0);
+  const rows = model.rows.filter(r => r.hookOn);
   return rows.map((r, i) => {
     const col = i % 2, rowIdx = Math.floor(i / 2);
     const cx = (col === 0 ? X[9] : X[9] + FORM_MID) + HOOK_CELL_TOP;
@@ -2342,7 +2376,11 @@ function emitFormCells(model, L, ox, oy, api){
       else if (p.t === 'line') api.line(p.x1 + bx, p.y1 + by, p.x2 + bx, p.y2 + by, p.layer, null);
       else if (p.t === 'arc') api.arc(p.cx + bx, p.cy + by, p.r, p.a1, p.a2, p.layer, null);
       else if (p.t === 'poly') api.poly(p.pts.map(v => [v[0] + bx, v[1] + by, v[2]]), p.layer, null);
-      else if (p.t === 'text') api.text(p.text, p.x + bx, p.y + by, p.halign, p.valign, p.layer, p.style, p.h, p.w, null);
+      else if (p.t === 'text') {
+        // 왼쪽·기준 선 정렬(total)은 DXF 작가가 insert 를 y-h/2 로 쓰므로 y 를 그만큼 올려 보낸다
+        const ty = (p.halign === 0 && p.valign === 0) ? (p.y + p.h / 2) : p.y;
+        api.text(p.text, p.x + bx, ty + by, p.halign, p.valign, p.layer, p.style, p.h, p.w, (p.color === undefined ? null : p.color));
+      }
     }
   }
 }
@@ -2387,6 +2425,17 @@ function emitTable(addLineRaw, addTextRaw, model, L, ox, oy){
   if (form && !hookForm) addLine(X[9], yTop(3 + N + 1), Wtot, yTop(3 + N + 1), L0, GRID);
   addLine(0, yTop(3 + N + 2), X[9], yTop(3 + N + 2), L0, GRID);
   if (form && !hookForm) addLine(X[9], yTop(3 + N + 2), Wtot, yTop(3 + N + 2), L0, GRID);
+  // 갈고리 형태(mm) 칸 — 표양식 갈고리.dxf처럼 셀 행마다 가로 구분선(626 간격, Defpoints·BYLAYER)
+  // 각 셀 하단 경계에 그린다. 표 아래 경계(P-PART 위)를 넘으면 그리지 않는다(경계선이 마지막 줄).
+  if (hookForm) {
+    const formBottom = yTop(3 + N + 3);
+    const cellRows = Math.ceil(L.hookCount / 2);
+    for (let k = 1; k <= cellRows; k++) {
+      const y = Math.round((yTop(3) - k * HOOK_CELL_STEP) * 100) / 100;
+      if (y <= formBottom + 0.01) break;
+      addLine(X[9], y, Wtot, y, 'Defpoints', null);
+    }
+  }
   // P-PART 블록
   addLine(0, yTop(3 + N + 3), Wtot, yTop(3 + N + 3), L0, GRID);
   addLine(X[3], yTop(3 + N + 4), Wtot, yTop(3 + N + 4), L0, GRID);
@@ -2574,9 +2623,9 @@ function buildCsv(){
   lines.push(['구조기호', settings.struct].map(csvCell).join(','));
   lines.push(['규격메모', settings.note].map(csvCell).join(','));
   lines.push('');
-  lines.push(['NO','규격','수량','LENGTH(mm)','SUB TOTAL LENGTH(m)','기본길이(mm)','앵커길이(mm)','갈고리길이(mm)'].map(csvCell).join(','));
+  lines.push(['NO','규격','수량','LENGTH(mm)','SUB TOTAL LENGTH(m)','기본길이(mm)','앵커길이(mm)','갈고리길이(mm)','갈고리보정(mm)'].map(csvCell).join(','));
   for (const r of model.rows) {
-    lines.push([r.no, r.spec, r.count, r.len, fmt3(r.sub), r.baseLen, r.anchor || 0, r.hookTotal || 0].map(csvCell).join(','));
+    lines.push([r.no, r.spec, r.count, r.len, fmt3(r.sub), r.baseLen, r.anchor || 0, r.hookNominal || 0, r.hookCorr || 0].map(csvCell).join(','));
   }
   lines.push('');
   lines.push(['규격','전체길이(m)','단위중량(kg/m)','총중량(kg)'].map(csvCell).join(','));
