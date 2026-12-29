@@ -1727,7 +1727,7 @@ function zoneSuffixOf(name){
   return String(name || '').replace(/[<>\/\\":;?*|,=`]/g, '').replace(/\s+/g, '').trim();
 }
 
-/* 구역 안 철근 레이어 이름으로 상/하부 추정 — 상부·(T)가 우세하면 T, 하부·(B)가 우세하면 B, 아니면 B */
+/* 구역 안 철근 레이어 이름으로 상/하부 추정 — 상부·(T)가 우세하면 T, 하부·(B)가 우세하면 B (없으면 '') */
 function zoneAutoConfig(zone){
   let b = 0, t = 0;
   for (const g of zone.groups) for (const it of g.items) {
@@ -1735,27 +1735,54 @@ function zoneAutoConfig(zone){
     if (/상부|\(T\)|（T）/i.test(nm)) t++;
     else if (/하부|\(B\)|（B）/i.test(nm)) b++;
   }
-  let name = '', pos = 'B';
+  let name = '', pos = '';
   if (t > b) { name = '상부'; pos = 'T'; }
   else if (b > t) { name = '하부'; pos = 'B'; }
   return { name: name, pos: pos };
+}
+
+/* 구역 안 도면 글자(TEXT/MTEXT)로 상/하부 추정 — '하부'가 있으면 B, '상부'가 있으면 T
+   글자는 구역 상자 밖 여백(도면 제목처럼 상자 가장자리에서 1000mm 안)에 있을 수 있어 가장 가까운 구역으로 본다 */
+function zoneTextHint(zones, zi){
+  const z = zones[zi];
+  let b = 0, t = 0;
+  for (const d of state.drawables) {
+    if (d.t !== 'text' || !d.text) continue;
+    const tx = String(d.text);
+    if (!/하부|상부/.test(tx)) continue;
+    let best = -1, bestD = Infinity;
+    for (let k = 0; k < zones.length; k++) {
+      const bx = zones[k];
+      const dx = Math.max(bx.minX - d.x, 0, d.x - bx.maxX);
+      const dy = Math.max(bx.minY - d.y, 0, d.y - bx.maxY);
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < bestD) { bestD = dist; best = k; }
+    }
+    if (best !== zi || bestD > 1000) continue;
+    if (/상부/.test(tx)) t++; else if (/하부/.test(tx)) b++;
+  }
+  if (t > b) return 'T';
+  if (b > t) return 'B';
+  return '';
 }
 
 /* 구역별 설정(이름·표기)을 사용자 설정과 합쳐 실제 이름·레이어로 만든다 */
 function resolveZoneDefs(zones, singlePos){
   const multi = zones.length > 1;
   const used = new Set();
-  return zones.map(z => {
+  return zones.map((z, zi) => {
     const auto = zoneAutoConfig(z);
+    // 자동 (B)/(T): 도면 글자(하부/상부) → 레이어 이름 힌트 → 2구역 이상이면 첫 구역 (B), 그 뒤 구역 (T)
+    const autoPos = zoneTextHint(zones, zi) || auto.pos || (z.idx === 1 ? 'B' : 'T');
     const cfg = state.zoneCfg[z.idx] || {};
     const customName = (cfg.name !== undefined) ? String(cfg.name).trim() : '';
     const name = customName || auto.name || ('구역 ' + z.idx);
-    const pos = multi ? ((cfg.pos !== undefined) ? cfg.pos : auto.pos) : (singlePos || '');
+    const pos = multi ? ((cfg.pos !== undefined) ? cfg.pos : autoPos) : (singlePos || '');
     let suffix = zoneSuffixOf(name) || ('구역' + z.idx);
     if (used.has(suffix)) suffix = suffix + z.idx;
     used.add(suffix);
     return {
-      idx: z.idx, name: name, pos: pos, autoName: auto.name, autoPos: auto.pos,
+      idx: z.idx, name: name, pos: pos, autoName: auto.name, autoPos: autoPos,
       suffix: multi ? suffix : '',
       layerCall: multi ? (L_CALL + '_' + suffix) : L_CALL,
       layerTxt: multi ? (L_CALLTXT + '_' + suffix) : L_CALLTXT,
@@ -1896,7 +1923,9 @@ function layoutZoneCallouts(zGroups, bbox, suffix, zMeta){
   // ---- 1) 측면 배정 + o 마커(선분의 30~70%, NO마다 다른 비율) ----
   const queue = [];
   for (const g of zGroups) {
-    const label = g.count + '-' + g.spec + ((settings.autoSpacing && g.spacing) ? '@' + g.spacing : '') + suffix;
+    // 보강근(ADDBAR·보강근)은 (B)/(T) 표기를 붙이지 않는다 — 일반 철근·갈고리만 구역 표기를 따른다
+    const posSuffix = g.layerKind === 'addbar' ? '' : suffix;
+    const label = g.count + '-' + g.spec + ((settings.autoSpacing && g.spacing) ? '@' + g.spacing : '') + posSuffix;
     const tw = twOf(label);
     const side = sideOrder(g)[0];
     sideLoad[side]++;
