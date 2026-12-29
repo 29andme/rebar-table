@@ -3628,6 +3628,11 @@ $('btnCsv').addEventListener('click', () => {
 function initSettings(){
   settings.struct = storeGet('struct', settings.struct);
   settings.note = storeGet('note', '');
+  // 예전 버전 기본값 '(3025x150)'이 localStorage에 남아 있으면 자동으로 빈 칸으로 초기화
+  if (settings.note.trim() === '(3025x150)') {
+    settings.note = '';
+    storeSet('note', '');
+  }
   const r = parseInt(storeGet('round', '1'), 10);
   settings.round = [1,5,10].includes(r) ? r : 1;
   const rm = storeGet('rowsMode', 'exact');
