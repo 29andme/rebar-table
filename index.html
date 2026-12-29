@@ -464,14 +464,13 @@ const CALL_MARK_R = 18;      // o 마커(해당 철근을 가리키는 작은 �
 const CALL_BUS_OFF = 90;     // 도면 바운딩 박스 → 모선(버스 라인) 거리
 const CALL_BUS_LANE = 110;   // NO별 모선 레인 간격 (모선이 서로 겹치지 않게)
 const CALL_DROP_OFFS = [0, 30, -30, 60, -60, 90, -90];  // 같은 x/y로 인출선이 겹칠 때 NO별 오프셋
-const CALL_COLORS = [2, 3, 4, 6, 1, 5, 30, 140];        // NO별 지시선 ACI 색 (노랑·초록·시안·마젠타·빨강·파랑·주황·하늘)
-const CALL_COLOR_HEX = { 1:'#c62828', 2:'#9a7b00', 3:'#15803d', 4:'#0e7490', 5:'#1d4ed8', 6:'#a21caf', 30:'#c2410c', 140:'#0284c7' };
-function calloutColorOf(no){ return CALL_COLORS[(Math.max(1, no | 0) - 1) % CALL_COLORS.length]; }
-function calloutHex(aci){ return CALL_COLOR_HEX[aci] || aciColor(aci, 7); }
+// 배근넘버.dxf 원본 양식 색: 지시선/원은 BYLAYER(레이어 -DY-지시선 = 7), 글자는 3(초록)
+const CALL_LINE_COLOR = null;
+const CALL_TEXT_COLOR = 3;
+const CALL_PREVIEW_HEX = '#0b7a3b';   // 화면 미리보기는 원래 v3처럼 지시선·원·글자 모두 통일 초록
 const MAX_GROUP_GAP = 600;   // 같은 묶음으로 볼 최대 간격
 const SPACING_TOL = 5;       // 간격 균일 오차(mm)
 const ZONE_GAP = 600;        // 구역 분리 간격(mm) — 철근 상자 사이 간격이 이보다 크면 다른 구역(도면 덩어리)으로 본다
-const ZONE_DRAW_PAD = 500;   // 구역 상자에 함께 들어가는 주변 도형(치수선·프레임 등) 여유
 
 // 갈고리 철근 형태 칸(표양식 갈고리.dxf): 레이어 -DY-BAR-07(원·형태 선) / -DY-BAR-text07(NO·치수 글자)
 const L_BAR = '-DY-BAR-07';
@@ -1536,42 +1535,20 @@ function resolveZoneDefs(zones, singlePos){
   });
 }
 
-/* 구역 상자에 그 구역의 치수선·프레임 같은 주변 도형을 포함시킨다 (여러 구역에 걸친 큰 도형은 뺀다) */
-function drawableBox(d){
-  if (d.t === 'line') return { x0: Math.min(d.x1, d.x2), y0: Math.min(d.y1, d.y2), x1: Math.max(d.x1, d.x2), y1: Math.max(d.y1, d.y2) };
-  if (d.t === 'poly' || d.t === 'solid') {
-    if (!d.pts || !d.pts.length) return null;
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const p of d.pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
-    return { x0: x0, y0: y0, x1: x1, y1: y1 };
-  }
-  if (d.t === 'circle' || d.t === 'arc') return { x0: d.cx - d.r, y0: d.cy - d.r, x1: d.cx + d.r, y1: d.cy + d.r };
-  if (d.t === 'text') {
-    const w = Math.max(1, String(d.text || '').length) * d.h * (d.wf || 1) * 0.8;
-    return { x0: d.x - w / 2, y0: d.y - d.h, x1: d.x + w / 2, y1: d.y + d.h };
-  }
-  return null;
-}
+/* 구역 바운딩 박스는 그 구역의 선택된 철근 선분만으로 계산한다.
+   치수선·외곽선·Defpoints 같은 비철근 drawable 은 배근 넘버 배치에 끌어들이지 않는다. */
 function zoneBboxWithDrawables(zones, zi){
   const z = zones[zi];
-  const zb = { minX: z.minX, minY: z.minY, maxX: z.maxX, maxY: z.maxY };
-  const inf = [];
-  for (let k = 0; k < zones.length; k++) {
-    const q = zones[k];
-    inf.push({ x0: q.minX - ZONE_DRAW_PAD, y0: q.minY - ZONE_DRAW_PAD, x1: q.maxX + ZONE_DRAW_PAD, y1: q.maxY + ZONE_DRAW_PAD });
+  return { minX: z.minX, minY: z.minY, maxX: z.maxX, maxY: z.maxY };
+}
+/* 선택된(체크된) 철근 레이어 선분들의 전체 바운딩 박스 */
+function rebarBboxOfGroups(groups){
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const g of groups) for (const it of g.items) {
+    minX = Math.min(minX, it.x1, it.x2); maxX = Math.max(maxX, it.x1, it.x2);
+    minY = Math.min(minY, it.y1, it.y2); maxY = Math.max(maxY, it.y1, it.y2);
   }
-  const hit = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
-  for (const d of state.drawables) {
-    const b = drawableBox(d);
-    if (!b) continue;
-    if (!hit(b, inf[zi])) continue;
-    let other = false;
-    for (let k = 0; k < zones.length; k++) if (k !== zi && hit(b, inf[k])) { other = true; break; }
-    if (other) continue;
-    if (b.x0 < zb.minX) zb.minX = b.x0; if (b.x1 > zb.maxX) zb.maxX = b.x1;
-    if (b.y0 < zb.minY) zb.minY = b.y0; if (b.y1 > zb.maxY) zb.maxY = b.y1;
-  }
-  return zb;
+  return Number.isFinite(minX) ? { minX: minX, minY: minY, maxX: maxX, maxY: maxY } : null;
 }
 
 /* ============================================================
@@ -1817,7 +1794,7 @@ function layoutZoneCallouts(zGroups, bbox, suffix, zMeta){
       labelX: side === 'left' ? cx - R - 30 : cx + R + 30,
       labelAlign: side === 'left' ? 2 : 0,
       markers: q.mk, lines: chosen.lead.segs, bus: chosen.lead.bus,
-      lane: q.lane, color: calloutColorOf(g.no),
+      lane: q.lane, color: CALL_LINE_COLOR, textColor: CALL_TEXT_COLOR,
       zone: zMeta.idx, zoneName: zMeta.name, zoneSuffix: zMeta.suffix,
       layerCall: zMeta.layerCall, layerTxt: zMeta.layerTxt
     };
@@ -1837,16 +1814,16 @@ function layoutZoneCallouts(zGroups, bbox, suffix, zMeta){
 }
 
 function computeCallouts(model){
-  const bbox = state.bbox;
-  if (!bbox || !state.drawables.length) return null;
+  const drawingBbox = state.bbox;
+  if (!drawingBbox || !state.drawables.length) return null;
   const L = getTableLayout(model);
   // 표는 일단 도면 오른쪽으로 두고, 넘버·라벨까지 다 놓은 뒤 그 오른쪽 끝을 보고 다시 민다
-  const iniTableX = Math.max(bbox.maxX, bbox.minX) + 1200;
-  const ext = { minX: bbox.minX, minY: bbox.minY, maxX: bbox.maxX, maxY: bbox.maxY };
-  const result = { groups: [], callouts: [], zones: [], zoneCount: 0, table: { x: iniTableX, y: bbox.maxY - L.topY, W: L.Wtot, H: L.topY }, ext, callExt: null, bbox, layout: L };
+  const iniTableX = Math.max(drawingBbox.maxX, drawingBbox.minX) + 1200;
+  const ext = { minX: drawingBbox.minX, minY: drawingBbox.minY, maxX: drawingBbox.maxX, maxY: drawingBbox.maxY };
+  const result = { groups: [], callouts: [], zones: [], zoneBBoxes: [], zoneCount: 0, table: { x: iniTableX, y: drawingBbox.maxY - L.topY, W: L.Wtot, H: L.topY }, ext, callExt: null, bbox: drawingBbox, layout: L };
   if (!settings.drawingNum) {
     ext.minX = Math.min(ext.minX, iniTableX); ext.maxX = Math.max(ext.maxX, iniTableX + L.Wtot);
-    ext.minY = Math.min(ext.minY, bbox.maxY - L.topY);
+    ext.minY = Math.min(ext.minY, drawingBbox.maxY - L.topY);
     return result;
   }
 
@@ -1857,10 +1834,18 @@ function computeCallouts(model){
   result.zones = zdefs;
   result.zoneCount = zdefs.length;
   const multi = zdefs.length > 1;
+  // 배근 넘버 배치 기준은 선택된 철근 레이어 선분의 박스뿐 — 비철근 drawable 은 섞지 않는다
+  const rebarBbox = rebarBboxOfGroups(groups);
+  if (rebarBbox) {
+    result.bbox = rebarBbox;
+    ext.minX = Math.min(ext.minX, rebarBbox.minX); ext.maxX = Math.max(ext.maxX, rebarBbox.maxX);
+    ext.minY = Math.min(ext.minY, rebarBbox.minY); ext.maxY = Math.max(ext.maxY, rebarBbox.maxY);
+  }
 
   for (let zi = 0; zi < zraw.length; zi++) {
     const z = zraw[zi], zd = zdefs[zi];
-    const zb = multi ? zoneBboxWithDrawables(zraw, zi) : bbox;   // 한 구역이면 기존처럼 도면 전체 상자
+    const zb = multi ? zoneBboxWithDrawables(zraw, zi) : (rebarBbox || drawingBbox);
+    result.zoneBBoxes.push(zb);
     const suffixLabel = zd.pos === 'B' ? '(B)' : zd.pos === 'T' ? '(T)' : '';
     const part = layoutZoneCallouts(z.groups, zb, suffixLabel, zd);
     for (const c of part.callouts) result.callouts.push(c);
@@ -2242,13 +2227,13 @@ function buildDrawingDxf(){
 
   if (callRes) {
     for (const c of callRes.callouts) {
-      const col = c.color;
+      const col = c.color, tcol = c.textColor;
       const lc = c.layerCall || L_CALL, lt = c.layerTxt || L_CALLTXT;
       for (const sg of c.lines) W.addLine(sg[0], sg[1], sg[2], sg[3], lc, col);
       for (const mk of c.markers) W.addCircle(mk.x, mk.y, CALL_MARK_R, lc, col);
       W.addCircle(c.cx, c.cy, CALL_R, lc, col);
-      W.addCalloutText(String(c.group.no), c.cx, c.cy, 1, 2, CALL_STYLE, CALL_TH, CALL_WF, col, lt);
-      W.addCalloutText(c.label, c.labelX, c.cy, c.labelAlign, 2, CALL_STYLE, CALL_TH, CALL_WF, col, lt);
+      W.addCalloutText(String(c.group.no), c.cx, c.cy, 1, 2, CALL_STYLE, CALL_TH, CALL_WF, tcol, lt);
+      W.addCalloutText(c.label, c.labelX, c.cy, c.labelAlign, 2, CALL_STYLE, CALL_TH, CALL_WF, tcol, lt);
     }
   }
 
@@ -2345,16 +2330,14 @@ function renderDrawingPreview(model){
     }
   }
   if (settings.drawingNum && res.callouts.length) {
+    const ch = CALL_PREVIEW_HEX;
     for (const c of res.callouts) {
-      const ch = calloutHex(c.color);
       for (const sg of c.lines) out.push('<line x1="' + SX(sg[0]) + '" y1="' + SY(sg[1]) + '" x2="' + SX(sg[2]) + '" y2="' + SY(sg[3]) + '" stroke="' + ch + '" stroke-width="1.7" vector-effect="non-scaling-stroke"/>');
     }
     for (const c of res.callouts) {
-      const ch = calloutHex(c.color);
       for (const mk of c.markers) out.push('<circle cx="' + SX(mk.x) + '" cy="' + SY(mk.y) + '" r="' + CALL_MARK_R + '" fill="#ffffff" fill-opacity="0.9" stroke="' + ch + '" stroke-width="1.6" vector-effect="non-scaling-stroke"/>');
     }
     for (const c of res.callouts) {
-      const ch = calloutHex(c.color);
       out.push('<circle cx="' + SX(c.cx) + '" cy="' + SY(c.cy) + '" r="' + CALL_R + '" fill="#ffffff" stroke="' + ch + '" stroke-width="1.8" vector-effect="non-scaling-stroke"/>');
       out.push('<text x="' + SX(c.cx) + '" y="' + SY(c.cy) + '" font-size="' + (CALL_TH * 1.35).toFixed(1) + '" font-weight="700" fill="' + ch + '" text-anchor="middle" dominant-baseline="central" font-family="Pretendard, system-ui, sans-serif">' + c.group.no + '</text>');
       out.push('<text x="' + SX(c.labelX) + '" y="' + SY(c.cy) + '" font-size="' + (CALL_TH * 1.35).toFixed(1) + '" font-weight="600" fill="' + ch + '" text-anchor="' + (c.labelAlign === 2 ? 'end' : 'start') + '" dominant-baseline="central" font-family="Pretendard, system-ui, sans-serif" textLength="' + c.tw.toFixed(1) + '" lengthAdjust="spacingAndGlyphs">' + escapeHtml(c.label) + '</text>');
@@ -2923,7 +2906,11 @@ function addBoilerplateLayers(head, names){
   head = head.replace('  2\nLAYER\n  5\n1\n330\n0\n100\nAcDbSymbolTable\n 70\n4\n', '  2\nLAYER\n  5\n1\n330\n0\n100\nAcDbSymbolTable\n 70\n' + (4 + names.length) + '\n');
   const p2 = head.indexOf(key);
   const end = p2 + key.length;
-  const recs = names.map((nm, i) => '  0\nLAYER\n  5\n' + (0x36 + i).toString(16).toUpperCase() + '\n330\n1\n100\nAcDbSymbolTableRecord\n100\nAcDbLayerTableRecord\n  2\n' + nm + '\n 70\n0\n 62\n7\n  6\nContinuous\n370\n-3\n390\n13\n347\n21\n').join('');
+  const recs = names.map((item, i) => {
+    const nm = (typeof item === 'string') ? item : item.name;
+    const col = (typeof item === 'string') ? 7 : (item.color || 7);
+    return '  0\nLAYER\n  5\n' + (0x36 + i).toString(16).toUpperCase() + '\n330\n1\n100\nAcDbSymbolTableRecord\n100\nAcDbLayerTableRecord\n  2\n' + nm + '\n 70\n0\n 62\n' + col + '\n  6\nContinuous\n370\n-3\n390\n13\n347\n21\n';
+  }).join('');
   return head.slice(0, end) + recs + head.slice(end);
 }
 /* 표 DXF의 고정 양식(STYLE 표)에 글자 스타일을 하나 더한다 (배근 넘버 글자 -SJ-GHS) */
@@ -2988,17 +2975,18 @@ function buildCalloutsDxf(){
   }
 
   for (const c of callRes.callouts) {
-    const col = c.color;
+    const col = c.color, tcol = c.textColor;
     const lc = c.layerCall || L_CALL, lt = c.layerTxt || L_CALLTXT;
     for (const sg of c.lines) addLine(sg[0], sg[1], sg[2], sg[3], lc, col);
     for (const mk of c.markers) addCircle(mk.x, mk.y, CALL_MARK_R, lc, col);
     addCircle(c.cx, c.cy, CALL_R, lc, col);
-    addAlignText(String(c.group.no), c.cx, c.cy, 1, 2, lt, CALL_STYLE, CALL_TH, CALL_WF, col);
-    addAlignText(c.label, c.labelX, c.cy, c.labelAlign, 2, lt, CALL_STYLE, CALL_TH, CALL_WF, col);
+    addAlignText(String(c.group.no), c.cx, c.cy, 1, 2, lt, CALL_STYLE, CALL_TH, CALL_WF, tcol);
+    addAlignText(c.label, c.labelX, c.cy, c.labelAlign, 2, lt, CALL_STYLE, CALL_TH, CALL_WF, tcol);
   }
 
   let head = bp.head;
-  head = addBoilerplateLayers(head, layerNames);
+  // 배근넘버.dxf 양식과 같은 레이어 색: 지시선 7, 글자 3
+  head = addBoilerplateLayers(head, layerNames.map(nm => ({ name: nm, color: nm.indexOf('-DY-TEX-BAR') === 0 ? 3 : 7 })));
   head = addBoilerplateStyle(head, { name: CALL_STYLE, font: 'romans.shx', bigfont: 'ghs.shx', width: 0.7 });
   const ce = callRes.callExt || { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   const seed = handle.toString(16).toUpperCase();
