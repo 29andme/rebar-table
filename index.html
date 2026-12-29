@@ -225,6 +225,10 @@ table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
 .anchor-row .acalc{ margin-top:6px; font-size:12px; color:var(--quiet); }
 .anchor-row .acalc b{ color:var(--text); font-weight:600; }
 .hook-row .hbadge{ font-size:11.5px; font-weight:700; color:#1c5b3a; background:#dff3e6; border-radius:8px; padding:2px 8px; }
+/* 일반 철근 NO 행 — 갈고리/앵커 버튼 없이 얇은 한 줄 + '직선 철근' 라벨 */
+.hook-row.main-row{ display:flex; align-items:center; gap:8px; }
+.hook-row.main-row .ahead{ margin-bottom:0; flex:1 1 auto; min-width:0; }
+.hook-row .main-tag{ flex:none; margin-left:auto; font-size:11.5px; font-weight:600; color:var(--quiet); white-space:nowrap; }
 .hook-row .seg{ flex:1 1 150px; }
 /* ---- 레이어 유형 배지 (보강근/갈고리/일반) ---- */
 .lbadge{ display:inline-block; font-size:11.5px; font-weight:700; line-height:1.35; border-radius:8px; padding:2px 8px; border:1px solid transparent; max-width:100%; overflow-wrap:anywhere; }
@@ -358,6 +362,8 @@ table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
   #hookList .hook-row .ainp input{ width:30px; font-size:11px; }
   #hookList .hook-row .ainp span{ font-size:10px; }
   #hookList .hook-row .acalc{ margin:0; font-size:10px; white-space:nowrap; flex:none; }
+  #hookList .hook-row .main-tag{ font-size:10.5px; }
+  #hookList .hook-row.main-row{ padding:4px 8px; }
   #hookList .hook-row .seg-btn .dir-long{ display:none; }
   #hookList .hook-row .seg-btn .dir-short{ display:inline; }
 }
@@ -524,9 +530,10 @@ table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
 
       <section class="card" id="card-hook" hidden>
         <h2><span class="n">5</span>보강근 · 갈고리(앵커) 길이</h2>
-        <p class="anchor-intro">갈고리 레이어는 기본 <b>한쪽 · 125 아래로</b>, 보강근은 <b>없음</b> — NO별로 바꿀 수 있습니다.</p>
-        <div class="kind-filter" id="hookFilter" role="group" aria-label="보강근·갈고리 레이어 필터">
+        <p class="anchor-intro"><b>전체</b>는 모든 NO를 보여 줍니다 — 일반 철근은 위치만 확인하고, 갈고리 레이어는 기본 <b>한쪽 · 125 아래로</b>, 보강근은 <b>없음</b>으로 NO별로 바꿀 수 있습니다.</p>
+        <div class="kind-filter" id="hookFilter" role="group" aria-label="철근 종류 필터">
           <button type="button" class="kchip on" data-kind="all">전체</button>
+          <button type="button" class="kchip" data-kind="main">일반</button>
           <button type="button" class="kchip" data-kind="addbar">보강근만</button>
           <button type="button" class="kchip" data-kind="hook">갈고리만</button>
         </div>
@@ -625,6 +632,7 @@ const CALL_PREVIEW_HEX = '#0b7a3b';   // 화면 미리보기는 원래 v3처럼 
 const MAX_GROUP_GAP = 600;   // 같은 묶음으로 볼 최대 간격
 const SPACING_TOL = 5;       // 간격 균일 오차(mm)
 const ZONE_GAP = 600;        // 구역 분리 간격(mm) — 철근 상자 사이 간격이 이보다 크면 다른 구역(도면 덩어리)으로 본다
+const MAX_ZONES = 2;         // 도면 구역은 최대 2개(왼쪽 하부 · 오른쪽 상부)까지만 — 구역 3 이상이 생기면 가까운 덩어리를 합친다
 
 // 갈고리 철근 형태 칸(표양식 갈고리.dxf): 레이어 -DY-BAR-07(원·형태 선) / -DY-BAR-text07(NO·치수 글자)
 const L_BAR = '-DY-BAR-07';
@@ -1310,7 +1318,8 @@ function setAnchor(key, val){
   if (v > 0) state.anchors[key] = v; else delete state.anchors[key];
 }
 function isHookCardRow(r){ return r.layerKind === 'addbar' || r.layerKind === 'hook'; }
-function hookCardRows(model){ return model.rows.filter(isHookCardRow).slice().sort((a, b) => a.no - b.no); }
+/* 통합 카드 목록 — 전체 필터에서는 일반 철근까지 NO 1번부터 끝까지 모두 보여 준다 */
+function hookCardRows(model){ return model.rows.slice().sort((a, b) => a.no - b.no); }
 function getHookCfg(row){
   const h = state.hooks[row.key];
   if (h) return { amt: h.amt || 0, dir: h.dir === 195 ? 195 : 125, ends: h.ends | 0, baseOverride: Number(h.baseOverride) > 0 ? Number(h.baseOverride) : 0 };
@@ -1328,7 +1337,7 @@ function setHookCfg(row, patch){
   state.hooks[row.key] = next;
 }
 function hookSignature(model){
-  return hookCardRows(model).map(r => r.key + ':' + r.no + ':' + r.baseLen + ':' + r.count + ':' + (r.autoHook ? 1 : 0) + ':' + r.straightLen + ':' + (r.layers || []).join(',')).join('|');
+  return hookCardRows(model).map(r => r.key + ':' + r.no + ':' + r.layerKind + ':' + r.baseLen + ':' + r.count + ':' + (r.autoHook ? 1 : 0) + ':' + r.straightLen + ':' + (r.layers || []).join(',')).join('|');
 }
 function renderHookList(model){
   const box = $('hookList');
@@ -1339,6 +1348,31 @@ function renderHookList(model){
   const rows = hookCardRows(model);
   $('hookFilter').hidden = rows.length === 0;
   for (const r of rows) {
+    // 일반 철근 NO — 갈고리/앵커 버튼 없이 얇은 한 줄(번호 · 일반 배지 · 규격 · 길이 × 수량 · 위치) + '직선 철근'
+    if (r.layerKind === 'main') {
+      const row = document.createElement('div');
+      row.className = 'anchor-row hook-row main-row'; row.dataset.key = r.key; row.dataset.kind = 'main'; row.dataset.no = String(r.no);
+      const head = document.createElement('div'); head.className = 'ahead';
+      const ano = document.createElement('span'); ano.className = 'ano'; ano.textContent = 'NO ' + r.no;
+      head.appendChild(ano);
+      const lb = document.createElement('span'); lb.className = 'lbadge main';
+      lb.textContent = '일반 · ' + ((r.layers && r.layers.length) ? r.layers.join(', ') : '');
+      head.appendChild(lb);
+      const aspec = document.createElement('span'); aspec.className = 'aspec';
+      aspec.textContent = r.spec + ' · ' + numStr(r.len) + 'mm × ' + r.count + '개';
+      head.appendChild(aspec);
+      const loc = document.createElement('button');
+      loc.type = 'button'; loc.className = 'locbtn'; loc.textContent = '위치';
+      loc.setAttribute('aria-label', 'NO ' + r.no + ' 도면에서 보기');
+      loc.setAttribute('aria-pressed', 'false');
+      loc.addEventListener('click', () => toggleLocation(r.key));
+      head.appendChild(loc);
+      row.appendChild(head);
+      const tag = document.createElement('span'); tag.className = 'main-tag'; tag.textContent = '직선 철근';
+      row.appendChild(tag);
+      box.appendChild(row);
+      continue;
+    }
     const cfg = getHookCfg(r);
     const row = document.createElement('div');
     row.className = 'anchor-row hook-row'; row.dataset.key = r.key; row.dataset.kind = r.layerKind;
@@ -1439,7 +1473,12 @@ function updateHookRows(model){
     const num = row.querySelector('input');
     if (num && document.activeElement !== num) num.value = r.hookAmt ? String(r.hookAmt) : '';
     const calc = row.querySelector('.acalc');
-    if (r.hookOn) {
+    if (!calc) {   // 일반 철근 행은 계산식 칸이 없다
+      if (r.layerKind === 'main') {
+        const aspec = row.querySelector('.aspec');
+        if (aspec) aspec.textContent = r.spec + ' · ' + numStr(r.len) + 'mm × ' + r.count + '개';
+      }
+    } else if (r.hookOn) {
       let expr = String(r.straightLen);
       if (r.anchor > 0) expr += ' + ' + numStr(r.anchor);
       expr += ' + ' + numStr(r.hookAmt) + (r.hookEnds === 2 ? '×2' : '');
@@ -1468,10 +1507,12 @@ function applyHookFilter(){
   });
   if (!em) return;
   if (!rows.length) {
-    em.textContent = '보강근(ADDBAR) 또는 갈고리 레이어가 없어 일반 직선 철근만 측정됩니다.';
+    em.textContent = '측정한 철근 레이어가 없습니다.';
     em.hidden = false;
   } else if (!vis) {
-    em.textContent = (kind === 'addbar' ? '보강근' : '갈고리') + ' 레이어 행이 없습니다.';
+    em.textContent = kind === 'main' ? '이 도면에는 일반(직선) 철근 NO가 없습니다.'
+      : kind === 'addbar' ? '이 도면에는 보강근(ADDBAR) 레이어가 없습니다.'
+      : '이 도면에는 갈고리 레이어가 없습니다.';
     em.hidden = false;
   } else {
     em.hidden = true;
@@ -1683,8 +1724,28 @@ function buildZones(groups){
     if (all[i].x0 < c.minX) c.minX = all[i].x0; if (all[i].x1 > c.maxX) c.maxX = all[i].x1;
     if (all[i].y0 < c.minY) c.minY = all[i].y0; if (all[i].y1 > c.maxY) c.maxY = all[i].y1;
   }
+  // 구역은 최대 2개(왼쪽 하부 · 오른쪽 상부)까지만 — 떨어진 철근 조각 때문에 3개 이상으로 갈라지면
+  // BBox 간격이 가장 짧은 두 덩어리를 2개가 될 때까지 반복해서 합친다 (구역 3이 생기지 않게)
+  const parts = [...comp.values()];
+  while (parts.length > MAX_ZONES) {
+    let mi = 0, mj = 1, best = Infinity;
+    for (let i = 0; i < parts.length; i++) {
+      for (let j = i + 1; j < parts.length; j++) {
+        const a = parts[i], b = parts[j];
+        const dx = Math.max(0, Math.max(a.minX, b.minX) - Math.min(a.maxX, b.maxX));
+        const dy = Math.max(0, Math.max(a.minY, b.minY) - Math.min(a.maxY, b.maxY));
+        const d = dx * dx + dy * dy;
+        if (d < best) { best = d; mi = i; mj = j; }
+      }
+    }
+    const a = parts[mi], b = parts[mj];
+    a.recs = a.recs.concat(b.recs);
+    a.minX = Math.min(a.minX, b.minX); a.minY = Math.min(a.minY, b.minY);
+    a.maxX = Math.max(a.maxX, b.maxX); a.maxY = Math.max(a.maxY, b.maxY);
+    parts.splice(mj, 1);
+  }
   // 왼쪽 → 오른쪽, 같으면 위 → 아래 순서로 구역 번호를 매긴다
-  const zones = [...comp.values()].sort((a, b) => (Math.round(a.minX - b.minX) || (b.maxY - a.maxY)));
+  const zones = parts.sort((a, b) => (Math.round(a.minX - b.minX) || (b.maxY - a.maxY)));
   zones.forEach((z, zi) => {
     z.idx = zi + 1;
     const byNo = new Map();
