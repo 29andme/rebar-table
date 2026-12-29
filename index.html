@@ -2511,7 +2511,7 @@ DxfWriter.prototype.initBlockRecordTable = function(){
   const tr = this.tableInfo('BLOCK_RECORD');
   if (tr) {
     let h = null;
-    for (let k = tr.start; k < tr.end; k++) {
+    for (let k = tr.start + 2; k < tr.end; k++) {
       if (this.pairs[k].c === 0) break;
       if (this.pairs[k].c === 5) { h = this.pairs[k].v.trim(); break; }
     }
