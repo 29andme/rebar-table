@@ -3149,7 +3149,7 @@ function renderZoneUI(model){
 /* 표 탭의 형태 칸 그림(SVG) — 칸 좌표(NO 원 중심 0,0)를 viewBox로 옮긴다 */
 function formCellSVG(row){
   const prims = hookCellPrims(row);
-  const out = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="-75 -75 595 590" role="img" aria-label="NO ' + row.no + ' 갈고리 철근 형태">'];
+  const out = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="-85 -85 620 620" role="img" aria-label="NO ' + row.no + ' 갈고리 철근 형태">'];
   const C = '#1d2025';
   for (const p of prims) {
     if (p.t === 'circle') out.push('<circle cx="' + p.cx.toFixed(1) + '" cy="' + (-p.cy).toFixed(1) + '" r="' + p.r + '" fill="none" stroke="' + C + '" stroke-width="4"/>');
