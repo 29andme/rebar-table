@@ -1426,10 +1426,9 @@ function renderHookList(model){
     lb.title = (r.layers || []).join(', ');
     head.appendChild(lb);
     const aspec = document.createElement('span'); aspec.className = 'aspec';
-    aspec.textContent = r.straightLen + 'mm × ' + r.count + '개' + (r.baseOverride > 0 ? ' (도면 측정 ' + r.baseLen + ')' : '');
+    aspec.textContent = r.straightLen + 'mm × ' + r.count + '개';
     head.appendChild(aspec);
     if (r.autoHook) { const b = document.createElement('span'); b.className = 'hbadge'; b.textContent = '자동'; b.title = '갈고리 레이어 자동 — 기본 한쪽 · 125 아래로'; head.appendChild(b); }
-    if (r.baseOverride > 0) { const b = document.createElement('span'); b.className = 'hbadge'; b.textContent = '195 위로 기본 320'; head.appendChild(b); }
     const loc = document.createElement('button');
     loc.type = 'button'; loc.className = 'locbtn'; loc.textContent = '위치';
     loc.setAttribute('aria-label', 'NO ' + r.no + ' 도면에서 보기');
