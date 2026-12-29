@@ -229,6 +229,35 @@ table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
 .anchor-row .acalc b{ color:var(--text); font-weight:600; }
 .hook-row .hbadge{ font-size:11.5px; font-weight:700; color:#1c5b3a; background:#dff3e6; border-radius:8px; padding:2px 8px; }
 .hook-row .seg{ flex:1 1 150px; }
+/* ---- 레이어 유형 배지 (보강근/갈고리/일반) ---- */
+.lbadge{ display:inline-block; font-size:11.5px; font-weight:700; line-height:1.35; border-radius:8px; padding:2px 8px; border:1px solid transparent; max-width:100%; overflow-wrap:anywhere; }
+.lbadge.addbar{ color:#9a3412; background:#ffedd5; border-color:#fdba74; }
+.lbadge.hook{ color:#166534; background:#dcfce7; border-color:#86efac; }
+.lbadge.main{ color:#4b5563; background:#eef0f3; border-color:#d7dbe1; }
+@media (prefers-color-scheme: dark){
+  .lbadge.addbar{ color:#ffd7a8; background:#4a2a0c; border-color:#b45309; }
+  .lbadge.hook{ color:#bbf7d0; background:#12351f; border-color:#15803d; }
+  .lbadge.main{ color:#c9ced6; background:#2a2e36; border-color:#414754; }
+}
+/* ---- 유형 필터 칩 ---- */
+.kind-filter{ display:flex; gap:6px; flex-wrap:wrap; margin:0 0 10px; }
+.kchip{ border:1px solid var(--line-strong); background:var(--card); color:var(--quiet); border-radius:999px; font-size:12.5px; font-weight:600; min-height:34px; padding:0 12px; }
+.kchip:active{ transform:scale(.97); }
+.kchip.on{ background:var(--key); color:var(--on-key); border-color:var(--key); }
+.kind-empty{ margin:2px 0 4px; padding:12px 12px; border-radius:12px; background:var(--fill); font-size:12.5px; color:var(--quiet); line-height:1.45; text-align:center; }
+/* ---- 위치(도면에서 보기) 버튼 ---- */
+.locbtn{ border:1px solid var(--line-strong); background:var(--card); color:var(--text); border-radius:8px; font-size:11.5px; font-weight:700; min-height:30px; padding:0 9px; margin-left:auto; }
+.locbtn:active{ transform:scale(.97); }
+.locbtn.on{ background:#dc2626; border-color:#dc2626; color:#ffffff; }
+.anchor-row.is-selected{ box-shadow:0 0 0 2px #dc2626; }
+/* ---- 도면 미리보기 도구 ---- */
+.draw-tools{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+.chip-toggle{ display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line-strong); background:var(--card); color:var(--text); border-radius:999px; font-size:12.5px; font-weight:700; min-height:36px; padding:0 12px; }
+.chip-toggle .dot{ width:9px; height:9px; border-radius:50%; background:#ea580c; opacity:.35; }
+.chip-toggle.on{ background:#fff7ed; border-color:#ea580c; color:#9a3412; }
+.chip-toggle.on .dot{ opacity:1; }
+@media (prefers-color-scheme: dark){ .chip-toggle.on{ background:#3b2208; color:#ffd7a8; } }
+.draw-tools-hint{ font-size:12px; color:var(--quiet); }
 
 /* ---- 갈고리 형태 칸 (표 우측 형태(mm)) ---- */
 .bom td.formcell{ padding:2px 4px; }
@@ -259,6 +288,50 @@ table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
   .card{ padding:20px 20px 18px; }
   .top h1{ font-size:28px; }
 }
+/* ---- 1 도면 DXF: 드롭존 + 샘플 버튼 배치 ---- */
+.file-row{ display:flex; flex-direction:column; gap:8px; }
+.file-row .row-btns{ margin-top:0; }
+/* ---- 데스크톱: 왼쪽 1·2·3 카드가 한 화면에 들어오도록 콤팩트 ---- */
+@media (min-width: 900px){
+  .wrap{ padding:8px 16px 0; }
+  .top{ padding:0 2px 6px; }
+  .top h1{ font-size:22px; }
+  .top .sub{ margin-top:2px; font-size:12px; }
+  .layout{ grid-template-columns:360px minmax(0,1fr); gap:12px; }
+  .col-left{ gap:6px; top:8px; }
+  .col-left .card{ padding:10px 12px 8px; border-radius:16px; }
+  .col-left .card h2{ font-size:12px; margin-bottom:5px; }
+  .file-row{ flex-direction:row; align-items:stretch; gap:8px; }
+  .file-row .drop{ flex:1 1 auto; min-height:54px; padding:6px 8px; gap:2px; }
+  .file-row .drop-main{ font-size:13.5px; }
+  .file-row .drop-sub{ font-size:10.5px; line-height:1.25; }
+  .file-row .row-btns{ flex:0 0 auto; }
+  .file-row .btn{ min-height:54px; padding:0 8px; font-size:12px; line-height:1.2; width:92px; }
+  #card-file .msg{ margin-top:5px; font-size:11.5px; }
+  .col-left .card-head{ margin-bottom:0; }
+  .col-left .linkbtn{ min-height:26px; padding:0 6px; font-size:11.5px; }
+  .col-left .layer-list{ margin-top:2px; }
+  .col-left .layer-row{ min-height:28px; padding:1px 0; gap:8px; }
+  .col-left .layer-row .lname{ font-size:13px; }
+  .col-left .tap-area{ min-height:28px; }
+  .col-left input[type=checkbox].cb{ width:18px; height:18px; border-radius:5px; }
+  .col-left input[type=checkbox].cb:checked::after{ left:4.5px; top:0.5px; width:4.5px; height:8.5px; border-width:0 2px 2px 0; }
+  .col-left .layer-row select{ width:88px; height:28px; font-size:12.5px; padding:0 22px 0 8px; border-radius:9px; background-position:right 7px center; }
+  .col-left .layer-hint{ margin:2px 0 4px; padding:6px 8px; font-size:11px; }
+  .col-left .layer-toggle{ min-height:28px; font-size:11.5px; }
+  .col-left .other-layers{ margin-top:2px; }
+  .col-left .fields{ gap:5px 8px; }
+  .col-left .field{ gap:2px; }
+  .col-left .field label, .col-left .field .flabel{ font-size:11px; }
+  .col-left .field input[type=text], .col-left .field select{ height:28px; font-size:13px; padding:0 22px 0 9px; border-radius:9px; background-position:right 8px center; }
+  .col-left .field input[type=text]{ padding-right:9px; }
+  .col-left .switch-line{ min-height:24px; gap:8px; margin-top:0; }
+  .col-left .switch-line .swt{ font-size:12.5px; }
+  .col-left .switch-line .swt small{ display:none; }
+  .col-left .seg{ padding:2px; border-radius:10px; }
+  .col-left .seg .seg-btn{ min-height:28px; font-size:12px; padding:0 6px; border-radius:8px; }
+  .col-left .zone-field{ margin-top:6px; gap:4px; }
+}
 </style>
 </head>
 <body>
@@ -281,13 +354,15 @@ table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
 
       <section class="card" id="card-file">
         <h2><span class="n">1</span>도면 DXF</h2>
-        <div class="drop" id="drop" role="button" tabindex="0" aria-label="DXF 파일 고르기">
-          <span class="drop-main">DXF 파일 불러오기</span>
-          <span class="drop-sub">여기로 끌어다 놓거나 눌러서 고르세요 · UTF-8 / EUC-KR</span>
-          <input type="file" id="fileInput" accept=".dxf,application/dxf,text/plain">
-        </div>
-        <div class="row-btns">
-          <button class="btn secondary grow" id="btnSample" type="button">샘플 불러오기 (540mm×37개)</button>
+        <div class="file-row">
+          <div class="drop" id="drop" role="button" tabindex="0" aria-label="DXF 파일 고르기">
+            <span class="drop-main">DXF 파일 불러오기</span>
+            <span class="drop-sub">여기로 끌어다 놓거나 눌러서 고르세요 · UTF-8 / EUC-KR</span>
+            <input type="file" id="fileInput" accept=".dxf,application/dxf,text/plain">
+          </div>
+          <div class="row-btns">
+            <button class="btn secondary grow" id="btnSample" type="button">샘플 불러오기 (540mm×37개)</button>
+          </div>
         </div>
         <p class="msg" id="fileMsg" hidden></p>
       </section>
@@ -337,7 +412,7 @@ table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
               <option value="exact">데이터 행만</option>
             </select>
           </div>
-          <label class="switch-line" for="inForm">
+          <label class="switch-line" for="inForm" title="직선 측정 표에서는 보통 필요 없습니다">
             <input type="checkbox" class="cb" id="inForm">
             <span class="swt">우측 ‘형태(mm)’ 빈 칸 포함
               <small>직선 측정 표에서는 보통 필요 없습니다</small>
@@ -351,13 +426,13 @@ table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
               <button type="button" class="seg-btn" data-pos="T">(T) 상부</button>
             </div>
           </div>
-          <label class="switch-line" for="inSpacing">
+          <label class="switch-line" for="inSpacing" title="같은 묶음의 간격이 일정하면 @200처럼 표시">
             <input type="checkbox" class="cb" id="inSpacing" checked>
             <span class="swt">간격(@) 자동 표기
               <small>같은 묶음의 간격이 일정하면 @200처럼 표시</small>
             </span>
           </label>
-          <label class="switch-line" for="inNumber">
+          <label class="switch-line" for="inNumber" title="도면에 NO 원·지시선·개수-규격을 자동으로 넣습니다">
             <input type="checkbox" class="cb" id="inNumber" checked>
             <span class="swt">도면 배근 넘버 기입
               <small>도면에 NO 원·지시선·개수-규격을 자동으로 넣습니다</small>
@@ -389,6 +464,10 @@ table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
           </div>
 
           <div id="paneDrawing">
+            <div class="draw-tools">
+              <button type="button" class="chip-toggle" id="btnAddbarHighlight" aria-pressed="false"><span class="dot" aria-hidden="true"></span>보강근 강조</button>
+              <span class="draw-tools-hint" id="addbarCount"></span>
+            </div>
             <div class="draw-scroll"><div class="draw-preview" id="drawPreview"></div></div>
             <p class="swipe">도면은 좌우로 밀어서 볼 수 있어요 →</p>
             <p class="draw-meta"><span id="drawMeta"></span><button class="linkbtn" id="btnZoom" type="button">크게 보기</button></p>
@@ -421,16 +500,16 @@ table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
         </div>
       </section>
 
-      <section class="card" id="card-anchor" hidden>
-        <h2><span class="n">5</span>앵커(절곡) 길이</h2>
-        <p class="anchor-intro">앵커로 꺾여 표현되는 철근은 NO별로 길이를 더합니다. 더한 길이는 표의 UNITS LENGTH·소계·전체길이·총중량과 도면+표 DXF·CSV에 모두 반영됩니다. NO 번호는 그대로 유지됩니다.</p>
-        <div class="anchor-list" id="anchorList"></div>
-      </section>
-
       <section class="card" id="card-hook" hidden>
-        <h2><span class="n">6</span>갈고리(꺾임) 길이</h2>
-        <p class="anchor-intro">레이어 이름에 ‘갈고리’가 들어간 철근은 갈고리 행으로 자동 인식됩니다(기본 125 아래로 · 한쪽). NO별로 없음/한쪽/양쪽과 125 아래로·195 위로 방향, 직접 길이를 고를 수 있습니다. <b>195 위로</b>를 고르면 <b>양쪽 195 + 직선 320 + 보정 +60 = 770mm</b>로 자동 기본 설정되고, 한쪽으로 바꾸면 320 + 195 + 30 = 545mm가 됩니다(125 아래로·없음으로 바꾸면 도면에서 잰 직선 길이로 돌아갑니다). 갈고리가 있는 NO는 표 오른쪽 ‘형 태 (mm)’ 칸에 번호·철근 그림·치수가 그려집니다.</p>
+        <h2><span class="n">5</span>보강근 · 갈고리(앵커) 길이</h2>
+        <p class="anchor-intro">보강근(<b>ADDBAR</b>·보강근)과 갈고리 레이어의 철근만 NO별로 꺾임(앵커) 길이를 더합니다. 갈고리 레이어는 기본 <b>한쪽 · 125 아래로</b>로 자동 설정되고, 보강근 레이어는 기본 <b>없음</b>입니다. NO별로 없음/한쪽/양쪽과 125 아래로·195 위로 방향, 직접 길이를 고를 수 있습니다. <b>195 위로</b>를 고르면 <b>양쪽 195 + 직선 320 + 보정 +60 = 770mm</b>로 자동 기본 설정되고, 한쪽으로 바꾸면 320 + 195 + 30 = 545mm가 됩니다(125 아래로·없음으로 바꾸면 도면에서 잰 직선 길이로 돌아갑니다). 일반 직선 철근은 이 목록에 나오지 않으며 표·넘버에는 그대로 포함됩니다.</p>
+        <div class="kind-filter" id="hookFilter" role="group" aria-label="보강근·갈고리 레이어 필터">
+          <button type="button" class="kchip on" data-kind="all">전체</button>
+          <button type="button" class="kchip" data-kind="addbar">보강근만</button>
+          <button type="button" class="kchip" data-kind="hook">갈고리만</button>
+        </div>
         <div class="anchor-list" id="hookList"></div>
+        <p class="kind-empty" id="hookEmpty" hidden></p>
       </section>
     </div>
   </div>
@@ -470,6 +549,23 @@ function targetRebarSpec(name){
   if (n === 'SHD13' || n.indexOf('SHD13_') === 0) return 'SHD13';
   if (n === 'UHD16' || n.indexOf('UHD16_') === 0) return 'UHD16';
   return null;
+}
+// 레이어 유형: 보강근(ADDBAR·보강근) / 갈고리 / 일반
+function layerKindOf(name){
+  const raw = String(name == null ? '' : name);
+  const norm = raw.toUpperCase().replace(/\s+/g, '');
+  if (norm.indexOf('ADDBAR') >= 0 || raw.indexOf('보강근') >= 0) return 'addbar';
+  if (raw.indexOf('갈고리') >= 0) return 'hook';
+  return 'main';
+}
+const LAYER_KIND_ORDER = { main:0, addbar:1, hook:2 };
+const LAYER_KIND_LABEL = { main:'일반', addbar:'보강근', hook:'갈고리' };
+// NO 카드에 표시하는 레이어 출처 배지 문구
+function layerKindBadgeText(kind, layers){
+  const names = (layers && layers.length) ? layers.join(', ') : '';
+  if (kind === 'addbar') return '보강근 · ' + names;
+  if (kind === 'hook') return '갈고리 · ' + names;
+  return names;
 }
 
 // 표 양식(표양식.dxf) 치수 (mm)
@@ -573,7 +669,8 @@ const settings = {
   includeForm: false,
   pos: 'B',            // '' 없음 | 'B' 하부 | 'T' 상부
   autoSpacing: true,
-  drawingNum: true
+  drawingNum: true,
+  addbarHighlight: false   // 도면 미리보기에서 보강근 강조 (화면 전용)
 };
 
 const state = {
@@ -593,6 +690,8 @@ const state = {
   anchorSig: null,
   zoneCfg: {},         // 구역(1..n)별 사용자 설정 { idx: { name, pos } }
   zoneSig: null,
+  kindFilter: { addbar: 'all' },   // 보강근·갈고리 카드 필터: all | addbar | hook
+  selectedCalloutKey: null,       // '위치' 버튼으로 선택한 NO 행 키 (도면 강조)
   _zones: null, _zonesKey: null
 };
 let previewTab = 'drawing';
@@ -803,6 +902,7 @@ function collectEntities(records){
     }
     return out;
   };
+  const pushDrawable = d => { d.di = drawables.length; drawables.push(d); return d.di; };
   let i = 0;
   while (i < records.length) {
     const rec = records[i];
@@ -812,9 +912,9 @@ function collectEntities(records){
       if (!paper) {
         const x1 = tagNum(rec,10,0), y1 = tagNum(rec,20,0), x2 = tagNum(rec,11,0), y2 = tagNum(rec,21,0);
         addBox(Math.min(x1,x2), Math.min(y1,y2), Math.max(x1,x2), Math.max(y1,y2));
-        drawables.push({ t:'line', x1, y1, x2, y2, layer:layerOf(rec), color:colorCodeOf(rec) });
+        const did = pushDrawable({ t:'line', x1, y1, x2, y2, layer:layerOf(rec), color:colorCodeOf(rec) });
         const len = Math.hypot(x2-x1, y2-y1);
-        if (len > 1e-9) { entities.push({ type:t, layer:layerOf(rec), length:len, segs:[{ x1, y1, x2, y2, len }] }); counts.LINE++; }
+        if (len > 1e-9) { entities.push({ type:t, layer:layerOf(rec), length:len, segs:[{ x1, y1, x2, y2, len }], dids:[did] }); counts.LINE++; }
       }
       i++;
     } else if (t === 'LWPOLYLINE') {
@@ -822,9 +922,10 @@ function collectEntities(records){
         const closed = (parseInt((tagRaw(rec,70) || '0').trim(), 10) & 1) === 1;
         const verts = lwpolyVertices(rec);
         for (const v of verts) addBox(v.x, v.y, v.x, v.y);
-        if (verts.length) drawables.push({ t:'poly', pts:verts.map(v => [v.x, v.y]), closed, layer:layerOf(rec), color:colorCodeOf(rec) });
+        let did = -1;
+        if (verts.length) did = pushDrawable({ t:'poly', pts:verts.map(v => [v.x, v.y]), closed, layer:layerOf(rec), color:colorCodeOf(rec) });
         const len = polyLen(verts, closed);
-        if (len > 1e-9) { entities.push({ type:t, layer:layerOf(rec), length:len, segs:polySegs(verts, closed) }); counts.LWPOLYLINE++; }
+        if (len > 1e-9) { entities.push({ type:t, layer:layerOf(rec), length:len, segs:polySegs(verts, closed), dids:(did >= 0 ? [did] : []) }); counts.LWPOLYLINE++; }
       }
       i++;
     } else if (t === 'POLYLINE') {
@@ -839,9 +940,9 @@ function collectEntities(records){
       if (j < records.length && records[j].type === 'SEQEND') j++;
       if (!paper && verts.length > 1) {
         for (const v of verts) addBox(v.x, v.y, v.x, v.y);
-        drawables.push({ t:'poly', pts:verts.map(v => [v.x, v.y]), closed, layer:layerOf(rec), color:colorCodeOf(rec) });
+        const did = pushDrawable({ t:'poly', pts:verts.map(v => [v.x, v.y]), closed, layer:layerOf(rec), color:colorCodeOf(rec) });
         const len = polyLen(verts, closed);
-        if (len > 1e-9) { entities.push({ type:t, layer:layerOf(rec), length:len, segs:polySegs(verts, closed) }); counts.POLYLINE++; }
+        if (len > 1e-9) { entities.push({ type:t, layer:layerOf(rec), length:len, segs:polySegs(verts, closed), dids:[did] }); counts.POLYLINE++; }
       }
       i = j;
     } else if (t === 'ARC') {
@@ -849,12 +950,12 @@ function collectEntities(records){
         const cx = tagNum(rec,10,0), cy = tagNum(rec,20,0), r = tagNum(rec,40,0);
         const a1 = tagNum(rec,50,0), a2 = tagNum(rec,51,0);
         addBox(cx - r, cy - r, cx + r, cy + r);
-        drawables.push({ t:'arc', cx, cy, r, a1, a2, layer:layerOf(rec), color:colorCodeOf(rec) });
+        const did = pushDrawable({ t:'arc', cx, cy, r, a1, a2, layer:layerOf(rec), color:colorCodeOf(rec) });
         const len = arcLength(rec);
         if (len > 1e-9) {
           const r1 = a1 * Math.PI / 180, r2 = a2 * Math.PI / 180;
           const seg = { x1: cx + r*Math.cos(r1), y1: cy + r*Math.sin(r1), x2: cx + r*Math.cos(r2), y2: cy + r*Math.sin(r2), len };
-          entities.push({ type:t, layer:layerOf(rec), length:len, segs:[seg] });
+          entities.push({ type:t, layer:layerOf(rec), length:len, segs:[seg], dids:[did] });
           counts.ARC++;
         }
       }
@@ -863,7 +964,7 @@ function collectEntities(records){
       if (!paper) {
         const cx = tagNum(rec,10,0), cy = tagNum(rec,20,0), r = tagNum(rec,40,0);
         addBox(cx - r, cy - r, cx + r, cy + r);
-        drawables.push({ t:'circle', cx, cy, r, layer:layerOf(rec), color:colorCodeOf(rec) });
+        pushDrawable({ t:'circle', cx, cy, r, layer:layerOf(rec), color:colorCodeOf(rec) });
       }
       i++;
     } else if (t === 'TEXT') {
@@ -874,7 +975,7 @@ function collectEntities(records){
         if (tx.halign === 1) { bx0 = tx.ax - w/2; bx1 = tx.ax + w/2; }
         else if (tx.halign === 2) { bx0 = tx.ax - w; bx1 = tx.ax; }
         addBox(bx0, tx.ay - tx.h/2, bx1, tx.ay + tx.h/2);
-        if (tx.text) drawables.push({ t:'text', x:tx.ax, y:tx.ay, h:tx.h, rot:tx.rot, wf:tx.wf, halign:tx.halign, valign:tx.valign, text:tx.text, layer:layerOf(rec), color:colorCodeOf(rec) });
+        if (tx.text) pushDrawable({ t:'text', x:tx.ax, y:tx.ay, h:tx.h, rot:tx.rot, wf:tx.wf, halign:tx.halign, valign:tx.valign, text:tx.text, layer:layerOf(rec), color:colorCodeOf(rec) });
       }
       i++;
     } else if (t === 'MTEXT') {
@@ -884,7 +985,7 @@ function collectEntities(records){
         const text = raw.replace(/\\P/g, ' ').replace(/\\[^;]*;/g, '').replace(/[{}]/g, '');
         const w = Math.max(1, text.length) * h * 0.8;
         addBox(x, y - h, x + w, y + h);
-        if (text) drawables.push({ t:'text', x, y:y - h/2, h, rot:tagNum(rec,50,0), wf:1, halign:0, valign:2, text, layer:layerOf(rec), color:colorCodeOf(rec) });
+        if (text) pushDrawable({ t:'text', x, y:y - h/2, h, rot:tagNum(rec,50,0), wf:1, halign:0, valign:2, text, layer:layerOf(rec), color:colorCodeOf(rec) });
       }
       i++;
     } else if (t === 'LEADER') {
@@ -892,7 +993,7 @@ function collectEntities(records){
         const pts = pointList(rec);
         if (pts.length) {
           for (const q of pts) addBox(q[0], q[1], q[0], q[1]);
-          drawables.push({ t:'poly', pts, closed:false, layer:layerOf(rec), color:colorCodeOf(rec) });
+          pushDrawable({ t:'poly', pts, closed:false, layer:layerOf(rec), color:colorCodeOf(rec) });
         }
       }
       i++;
@@ -910,7 +1011,7 @@ function collectEntities(records){
         const xs = [tagNum(rec,10,0), tagNum(rec,11,0), tagNum(rec,12,0), tagNum(rec,13,0)];
         const ys = [tagNum(rec,20,0), tagNum(rec,21,0), tagNum(rec,22,0), tagNum(rec,23,0)];
         addBox(Math.min.apply(null, xs), Math.min.apply(null, ys), Math.max.apply(null, xs), Math.max.apply(null, ys));
-        drawables.push({ t:'solid', pts:xs.map((x, k) => [x, ys[k]]), layer:layerOf(rec), color:colorCodeOf(rec) });
+        pushDrawable({ t:'solid', pts:xs.map((x, k) => [x, ys[k]]), layer:layerOf(rec), color:colorCodeOf(rec) });
       }
       i++;
     } else {
@@ -971,7 +1072,8 @@ function loadDxfText(text, displayName, encoding){
         name:e.layer, count:0, total:0, min:Infinity, max:-Infinity,
         include: tgt, target: tgt,
         spec: (tgt && targetRebarSpec(e.layer)) || autoSpec(e.layer),
-        hook: /갈고리/.test(e.layer)
+        hook: /갈고리/.test(e.layer),
+        kind: layerKindOf(e.layer)
       };
       layerMap.set(e.layer, L);
     }
@@ -999,6 +1101,10 @@ function loadDxfText(text, displayName, encoding){
   state.hookSig = null;
   state.zoneCfg = {};
   state.zoneSig = null;
+  state.kindFilter = { addbar: 'all' };
+  state.selectedCalloutKey = null;
+  settings.addbarHighlight = false;
+  updateKindFilterUI();
   state._zones = null; state._zonesKey = null;
 
   const parts = [];
@@ -1052,10 +1158,7 @@ function buildLayerRow(L){
   const mid = document.createElement('div');
   mid.className = 'lmid';
   const nm = document.createElement('span'); nm.className = 'lname'; nm.textContent = L.name; nm.title = L.name;
-  const meta = document.createElement('span'); meta.className = 'lmeta';
-  const minS = numStr(L.min), maxS = numStr(L.max);
-  meta.textContent = L.count + '개 · 총 ' + Math.round(L.total).toLocaleString('ko-KR') + 'mm' + (minS === maxS ? ' · ' + minS + 'mm' : ' · ' + minS + '~' + maxS + 'mm') + (L.hook ? ' · 갈고리 자동' : '');
-  mid.appendChild(nm); mid.appendChild(meta);
+  mid.appendChild(nm);
 
   const sel = document.createElement('select');
   sel.setAttribute('aria-label', L.name + ' 규격');
@@ -1115,14 +1218,19 @@ function computeModel(){
     if (!L || !L.include) continue;
     const len = Math.max(0, Math.round(e.length / unit) * unit);
     if (len <= 0) continue;
-    const key = L.spec + '|' + len;
+    const kind = L.kind || layerKindOf(L.name);
+    // 같은 규격·같은 길이라도 일반/보강근/갈고리 레이어는 서로 다른 NO로 분리한다
+    const key = L.spec + '|' + kind + '|' + len;
     let g = counts.get(key);
-    if (!g) { g = { key:key, spec:L.spec, baseLen:len, count:0 }; counts.set(key, g); }
+    if (!g) { g = { key:key, spec:L.spec, baseLen:len, layerKind:kind, layers:[], count:0 }; counts.set(key, g); }
     g.count++;
+    if (g.layers.indexOf(L.name) < 0) g.layers.push(L.name);
     if (L.hook) hookKeys.add(key);
   }
   const rows = [...counts.values()].sort((a, b) =>
-    (SPEC_INDEX[a.spec] - SPEC_INDEX[b.spec]) || (a.baseLen - b.baseLen));
+    (SPEC_INDEX[a.spec] - SPEC_INDEX[b.spec])
+    || ((LAYER_KIND_ORDER[a.layerKind] || 0) - (LAYER_KIND_ORDER[b.layerKind] || 0))
+    || (a.baseLen - b.baseLen));
   rows.forEach((r, i) => {
     r.no = i + 1;
     const a = Number(state.anchors[r.key] || 0);
@@ -1170,92 +1278,16 @@ function formCellRows(N){
 }
 
 /* ============================================================
-   앵커(절곡) 길이 — NO별 추가 길이
+   보강근 · 갈고리(앵커) 길이 — 보강근(ADDBAR·보강근)/갈고리 NO만 분류
+   (내부 계산은 기존 hook 상태 ends/dir/amt/baseOverride 그대로 사용)
    ============================================================ */
 function getAnchor(row){ return Number(state.anchors[row.key] || 0) || 0; }
 function setAnchor(key, val){
   const v = Math.round(Math.max(0, Math.min(99999, Number(val) || 0)) * 100) / 100;
   if (v > 0) state.anchors[key] = v; else delete state.anchors[key];
 }
-function anchorSignature(model){
-  return model.rows.map(r => r.key + ':' + r.no + ':' + r.baseLen + ':' + r.count + ':' + r.straightLen).join('|');
-}
-function renderAnchorList(model){
-  const box = $('anchorList');
-  state.anchorSig = anchorSignature(model);
-  box.innerHTML = '';
-  if (!model.rows.length) { $('card-anchor').hidden = true; return; }
-  $('card-anchor').hidden = false;
-  for (const r of model.rows) {
-    const row = document.createElement('div');
-    row.className = 'anchor-row'; row.dataset.key = r.key;
-
-    const head = document.createElement('div'); head.className = 'ahead';
-    const ano = document.createElement('span'); ano.className = 'ano'; ano.textContent = 'NO ' + r.no;
-    const aspec = document.createElement('span'); aspec.className = 'aspec';
-    aspec.textContent = r.spec + ' · ' + r.straightLen + 'mm × ' + r.count + '개' + (r.baseOverride > 0 ? ' (도면 측정 ' + r.baseLen + ')' : '');
-    head.appendChild(ano); head.appendChild(aspec);
-    row.appendChild(head);
-
-    const body = document.createElement('div'); body.className = 'abody';
-    const seg = document.createElement('div'); seg.className = 'seg';
-    seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'NO ' + r.no + ' 앵커 빠른 선택');
-    const opts = [['0', '없음'], ['125', '한쪽 +125'], ['250', '양쪽 +250']];
-    for (const [amt, label] of opts) {
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = 'seg-btn'; b.dataset.amt = amt; b.textContent = label;
-      b.addEventListener('click', () => { setAnchor(r.key, Number(amt)); renderPreview(); });
-      seg.appendChild(b);
-    }
-    body.appendChild(seg);
-
-    const inp = document.createElement('label'); inp.className = 'ainp';
-    const num = document.createElement('input');
-    num.type = 'number'; num.inputMode = 'numeric'; num.min = '0'; num.step = '5'; num.placeholder = '0';
-    num.setAttribute('aria-label', 'NO ' + r.no + ' 앵커 길이(mm)');
-    num.value = r.anchor ? String(r.anchor) : '';
-    num.addEventListener('input', () => {
-      const v = parseFloat(num.value);
-      setAnchor(r.key, Number.isFinite(v) ? v : 0);
-      renderPreview({ keepAnchor: true });
-    });
-    inp.appendChild(num);
-    const unit = document.createElement('span'); unit.textContent = 'mm'; inp.appendChild(unit);
-    body.appendChild(inp);
-    row.appendChild(body);
-
-    const calc = document.createElement('div'); calc.className = 'acalc';
-    row.appendChild(calc);
-    box.appendChild(row);
-  }
-  updateAnchorRows(model);
-}
-function updateAnchorRows(model){
-  const box = $('anchorList');
-  if (!box) return;
-  const rowsEls = box.querySelectorAll('.anchor-row');
-  for (let idx = 0; idx < rowsEls.length && idx < model.rows.length; idx++) {
-    const row = rowsEls[idx], r = model.rows[idx];
-    row.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('on', Number(b.dataset.amt) === r.anchor));
-    const num = row.querySelector('input');
-    if (num && document.activeElement !== num) num.value = r.anchor ? String(r.anchor) : '';
-    const calc = row.querySelector('.acalc');
-    if (r.anchor > 0 || r.hookOn) {
-      let expr = String(r.straightLen);
-      if (r.anchor > 0) expr += ' + ' + numStr(r.anchor);
-      if (r.hookOn) {
-        expr += ' + ' + numStr(r.hookAmt) + (r.hookEnds === 2 ? '×2' : '');
-        if (r.hookCorr > 0) expr += ' + ' + numStr(r.hookCorr);
-        else if (r.hookCorr < 0) expr += ' - ' + numStr(Math.abs(r.hookCorr));
-      }
-      calc.innerHTML = expr + ' = <b>' + numStr(r.len) + ' mm</b> · ' + r.count + '개 → ' + fmt3(r.sub) + ' m';
-    } else calc.textContent = '앵커 없음 · ' + r.straightLen + 'mm × ' + r.count + '개 → ' + fmt3(r.sub) + ' m';
-  }
-}
-
-/* ============================================================
-   갈고리(꺾임) 길이 — NO별 설정 (갈고리 레이어는 자동으로 켜짐)
-   ============================================================ */
+function isHookCardRow(r){ return r.layerKind === 'addbar' || r.layerKind === 'hook'; }
+function hookCardRows(model){ return model.rows.filter(isHookCardRow).slice().sort((a, b) => a.no - b.no); }
 function getHookCfg(row){
   const h = state.hooks[row.key];
   if (h) return { amt: h.amt || 0, dir: h.dir === 195 ? 195 : 125, ends: h.ends | 0, baseOverride: Number(h.baseOverride) > 0 ? Number(h.baseOverride) : 0 };
@@ -1273,27 +1305,41 @@ function setHookCfg(row, patch){
   state.hooks[row.key] = next;
 }
 function hookSignature(model){
-  return model.rows.map(r => r.key + ':' + r.no + ':' + r.baseLen + ':' + r.count + ':' + (r.autoHook ? 1 : 0) + ':' + r.straightLen).join('|');
+  return hookCardRows(model).map(r => r.key + ':' + r.no + ':' + r.baseLen + ':' + r.count + ':' + (r.autoHook ? 1 : 0) + ':' + r.straightLen + ':' + (r.layers || []).join(',')).join('|');
 }
 function renderHookList(model){
   const box = $('hookList');
   if (!box) return;
   state.hookSig = hookSignature(model);
   box.innerHTML = '';
-  if (!model.rows.length) { $('card-hook').hidden = true; return; }
   $('card-hook').hidden = false;
-  for (const r of model.rows) {
+  const rows = hookCardRows(model);
+  $('hookFilter').hidden = rows.length === 0;
+  for (const r of rows) {
     const cfg = getHookCfg(r);
     const row = document.createElement('div');
-    row.className = 'anchor-row hook-row'; row.dataset.key = r.key;
+    row.className = 'anchor-row hook-row'; row.dataset.key = r.key; row.dataset.kind = r.layerKind;
+    row.dataset.no = String(r.no);
 
     const head = document.createElement('div'); head.className = 'ahead';
     const ano = document.createElement('span'); ano.className = 'ano'; ano.textContent = 'NO ' + r.no;
+    head.appendChild(ano);
+    const lb = document.createElement('span');
+    lb.className = 'lbadge ' + r.layerKind;
+    lb.dataset.kind = r.layerKind;
+    lb.textContent = layerKindBadgeText(r.layerKind, r.layers);
+    head.appendChild(lb);
     const aspec = document.createElement('span'); aspec.className = 'aspec';
     aspec.textContent = r.spec + ' · ' + r.straightLen + 'mm × ' + r.count + '개' + (r.baseOverride > 0 ? ' (도면 측정 ' + r.baseLen + ')' : '');
-    head.appendChild(ano); head.appendChild(aspec);
+    head.appendChild(aspec);
     if (r.autoHook) { const b = document.createElement('span'); b.className = 'hbadge'; b.textContent = '갈고리 레이어 자동'; head.appendChild(b); }
     if (r.baseOverride > 0) { const b = document.createElement('span'); b.className = 'hbadge'; b.textContent = '195 위로 기본 320'; head.appendChild(b); }
+    const loc = document.createElement('button');
+    loc.type = 'button'; loc.className = 'locbtn'; loc.textContent = '위치';
+    loc.setAttribute('aria-label', 'NO ' + r.no + ' 도면에서 보기');
+    loc.setAttribute('aria-pressed', 'false');
+    loc.addEventListener('click', () => toggleLocation(r.key));
+    head.appendChild(loc);
     row.appendChild(head);
 
     const body = document.createElement('div'); body.className = 'abody';
@@ -1338,7 +1384,7 @@ function renderHookList(model){
       const cur = getHookCfg(r);
       const amt = Number.isFinite(v) ? v : 0;
       setHookCfg(r, { amt: amt, ends: (cur.ends === 0 && amt > 0) ? 1 : cur.ends });
-      renderPreview({ keepAnchor: true });
+      renderPreview();
     });
     inp.appendChild(num);
     const unit = document.createElement('span'); unit.textContent = 'mm'; inp.appendChild(unit);
@@ -1350,13 +1396,17 @@ function renderHookList(model){
     box.appendChild(row);
   }
   updateHookRows(model);
+  applyHookFilter();
 }
 function updateHookRows(model){
   const box = $('hookList');
   if (!box) return;
+  const byKey = new Map(model.rows.map(r => [r.key, r]));
   const rowsEls = box.querySelectorAll('.hook-row');
-  for (let idx = 0; idx < rowsEls.length && idx < model.rows.length; idx++) {
-    const row = rowsEls[idx], r = model.rows[idx];
+  for (const row of rowsEls) {
+    const r = byKey.get(row.dataset.key);
+    if (!r) continue;
+    row.dataset.kind = r.layerKind;
     row.querySelectorAll('.seg-btn[data-ends]').forEach(b => b.classList.toggle('on', Number(b.dataset.ends) === r.hookEnds && (Number(b.dataset.ends) === 0 || r.hookOn)));
     row.querySelectorAll('.seg-btn[data-dir]').forEach(b => b.classList.toggle('on', Number(b.dataset.dir) === r.hookDir));
     const num = row.querySelector('input');
@@ -1372,7 +1422,70 @@ function updateHookRows(model){
     } else {
       calc.textContent = '갈고리 없음 · ' + r.straightLen + 'mm × ' + r.count + '개 → ' + fmt3(r.sub) + ' m';
     }
+    const sel = state.selectedCalloutKey === r.key;
+    row.classList.toggle('is-selected', sel);
+    const loc = row.querySelector('.locbtn');
+    if (loc) { loc.classList.toggle('on', sel); loc.setAttribute('aria-pressed', sel ? 'true' : 'false'); }
   }
+}
+function applyHookFilter(){
+  const box = $('hookList'); if (!box) return;
+  const em = $('hookEmpty');
+  const kind = state.kindFilter.addbar || 'all';
+  const rows = box.querySelectorAll('.hook-row');
+  let vis = 0;
+  rows.forEach(row => {
+    const show = kind === 'all' || row.dataset.kind === kind;
+    row.hidden = !show;
+    if (show) vis++;
+  });
+  if (!em) return;
+  if (!rows.length) {
+    em.textContent = '보강근(ADDBAR) 또는 갈고리 레이어가 없어 일반 직선 철근만 측정됩니다.';
+    em.hidden = false;
+  } else if (!vis) {
+    em.textContent = (kind === 'addbar' ? '보강근' : '갈고리') + ' 레이어 행이 없습니다.';
+    em.hidden = false;
+  } else {
+    em.hidden = true;
+  }
+}
+function updateKindFilterUI(){
+  const box = $('hookFilter'); if (!box) return;
+  const kind = state.kindFilter.addbar || 'all';
+  box.querySelectorAll('.kchip').forEach(b => {
+    const on = b.dataset.kind === kind;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+/* 도면 미리보기에서 선택한 NO 강조 — 같은 NO를 카드에서 한 번 더 누르면 해제 */
+function toggleLocation(key){
+  if (state.selectedCalloutKey === key) state.selectedCalloutKey = null;
+  else state.selectedCalloutKey = key;
+  if (state.selectedCalloutKey) setPreviewTab('drawing');
+  renderPreview();
+  const z = $('zoomOverlay');
+  if (z && !z.hidden) {
+    $('zoomCanvas').innerHTML = $('drawPreview').innerHTML;
+  } else if (state.selectedCalloutKey) {
+    const target = $('paneDrawing') || $('card-preview');
+    if (target && target.scrollIntoView) target.scrollIntoView({ behavior:'smooth', block:'start' });
+  }
+}
+/* 보강근 강조 토글 상태를 버튼·안내에 반영 */
+function applyDrawTools(){
+  const btn = $('btnAddbarHighlight'); if (!btn) return;
+  const on = !!settings.addbarHighlight;
+  btn.classList.toggle('on', on);
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  let n = 0, nLayers = 0;
+  state.layerMap.forEach(L => {
+    if (L.include && (L.kind || layerKindOf(L.name)) === 'addbar') { n += L.count; nLayers++; }
+  });
+  const hint = $('addbarCount');
+  if (hint) hint.textContent = nLayers ? '보강근 레이어 ' + nLayers + '개 · ' + n + '줄' : '보강근 레이어 없음';
+  btn.disabled = nLayers === 0;
 }
 
 /* ============================================================
@@ -1436,13 +1549,14 @@ function rowSpacing(items){
   return spacingNice(bestSum / bestCount);
 }
 function buildGroups(model){
-  const rowByKey = new Map(model.rows.map(r => [r.spec + '|' + r.baseLen, r]));
+  const rowByKey = new Map(model.rows.map(r => [r.key, r]));
   const buckets = new Map();   // NO → 그 NO에 속한 모든 철근 선분(수평·수직·구역 전부)
   for (const e of state.entities) {
     const L = state.layerMap.get(e.layer);
     if (!L || !L.include) continue;
     const len = Math.max(0, Math.round(e.length / settings.round) * settings.round);
-    const row = rowByKey.get(L.spec + '|' + len);
+    const kind = L.kind || layerKindOf(L.name);
+    const row = rowByKey.get(L.spec + '|' + kind + '|' + len);
     if (!row || !e.segs || !e.segs.length) continue;
     for (const sg of e.segs) {
       const dx = Math.abs(sg.x2 - sg.x1), dy = Math.abs(sg.y2 - sg.y1);
@@ -1451,6 +1565,7 @@ function buildGroups(model){
       if (!buckets.has(row.no)) buckets.set(row.no, { row: row, items: [] });
       buckets.get(row.no).items.push({
         x1: sg.x1, y1: sg.y1, x2: sg.x2, y2: sg.y2, vertical: vertical, layer: e.layer,
+        dids: e.dids || [],
         a: vertical ? (sg.x1 + sg.x2) / 2 : (sg.y1 + sg.y2) / 2,
         i0: vertical ? Math.min(sg.y1, sg.y2) : Math.min(sg.x1, sg.x2),
         i1: vertical ? Math.max(sg.y1, sg.y2) : Math.max(sg.x1, sg.x2),
@@ -1465,12 +1580,17 @@ function buildGroups(model){
     if (!b || !b.items.length) continue;
     const items = b.items;
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    const didSet = new Set();
     for (const it of items) {
       minX = Math.min(minX, it.x1, it.x2); maxX = Math.max(maxX, it.x1, it.x2);
       minY = Math.min(minY, it.y1, it.y2); maxY = Math.max(maxY, it.y1, it.y2);
+      for (const id of it.dids) didSet.add(id);
     }
+    const layers = row.layers && row.layers.length ? row.layers.slice() : [...new Set(items.map(it => it.layer))];
     groups.push({
+      key: row.key, layerKind: row.layerKind || layerKindOf(layers[0]), layers: layers,
       no: row.no, spec: row.spec, baseLen: row.baseLen, items: items, count: items.length,
+      dids: [...didSet],
       spacing: rowSpacing(items),
       minX: minX, minY: minY, maxX: maxX, maxY: maxY,
       cx: (minX + maxX) / 2, cy: (minY + maxY) / 2
@@ -1545,7 +1665,7 @@ function buildZones(groups){
       const g = groups[rec.gi];
       let zg = byNo.get(g.no);
       if (!zg) {
-        zg = { no: g.no, spec: g.spec, baseLen: g.baseLen, zone: z.idx, items: [],
+        zg = { no: g.no, spec: g.spec, baseLen: g.baseLen, key: g.key, layerKind: g.layerKind, layers: g.layers, zone: z.idx, items: [],
                minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
         byNo.set(g.no, zg);
       }
@@ -1568,7 +1688,7 @@ function buildZones(groups){
 
 /* 도면 구역 캐시 — 모델(행 구성)이 그대로면 다시 계산하지 않는다 */
 function getZones(model){
-  const key = model.rows.map(r => r.no + '|' + r.spec + '|' + r.baseLen + '|' + r.count).join(';') + '|' + state.entities.length;
+  const key = model.rows.map(r => r.no + '|' + r.key + '|' + r.count).join(';') + '|' + state.entities.length;
   if (state._zones && state._zonesKey === key) return state._zones;
   const groups = buildGroups(model);
   const zones = buildZones(groups);
@@ -2380,20 +2500,48 @@ function renderDrawingPreview(model){
   const SX = x => (x - x0).toFixed(2);
   const SY = y => (y1 - y).toFixed(2);
   const out = [];
-  out.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W.toFixed(1) + ' ' + H.toFixed(1) + '" role="img" aria-label="도면과 배근 넘버 미리보기">');
+  const focusAdd = !!settings.addbarHighlight;
+  const selKey = state.selectedCalloutKey;
+  let selGroups = [];
+  if (selKey) {
+    const allGroups = (res.groups && res.groups.length) ? res.groups : buildGroups(model);
+    selGroups = allGroups.filter(g => g.key === selKey);
+  }
+  const selDids = new Set();
+  for (const g of selGroups) for (const id of (g.dids || [])) selDids.add(id);
+
+  out.push('<svg xmlns="http://www.w3.org/2000/svg" class="dwg-svg' + (focusAdd ? ' addbar-focus' : '') + '" viewBox="0 0 ' + W.toFixed(1) + ' ' + H.toFixed(1) + '" role="img" aria-label="도면과 배근 넘버 미리보기">');
   out.push('<rect x="0" y="0" width="' + W.toFixed(1) + '" height="' + H.toFixed(1) + '" fill="#ffffff"/>');
-  const SW = 'stroke-width="1.1" vector-effect="non-scaling-stroke"';
+  const drawStyleOf = d => {
+    const kind = layerKindOf(d.layer);
+    const L = state.layerMap.get(d.layer);
+    const included = !!(L && L.include);
+    const isAdd = kind === 'addbar' && included;
+    const isSel = selDids.has(d.di);
+    let cls = 'dwg-el kind-' + kind + (isAdd ? ' is-addbar-el' : '');
+    let color = aciColor(d.color, layerColorOf(d.layer));
+    let sw = 1.1, op = 1;
+    if (isSel) { cls += ' is-selected is-highlighted'; color = '#dc2626'; sw = 3.4; op = 1; }
+    else if (focusAdd) {
+      if (isAdd) { cls += ' is-addbar-highlighted'; color = '#ea580c'; sw = 2.8; op = 1; }
+      else if (included) { op = 0.22; }   // 일반·갈고리 철근은 옅게
+      else { op = 0.5; }
+    }
+    return { cls: cls, color: color, sw: sw, op: op };
+  };
   for (const d of state.drawables) {
-    const col = aciColor(d.color, layerColorOf(d.layer));
+    const st = drawStyleOf(d);
+    const opA = st.op < 1 ? ' opacity="' + st.op + '"' : '';
+    const common = 'class="' + st.cls + '" stroke="' + st.color + '" stroke-width="' + st.sw + '"' + opA + ' vector-effect="non-scaling-stroke"';
     if (d.t === 'line') {
-      out.push('<line x1="' + SX(d.x1) + '" y1="' + SY(d.y1) + '" x2="' + SX(d.x2) + '" y2="' + SY(d.y2) + '" stroke="' + col + '" ' + SW + '/>');
+      out.push('<line x1="' + SX(d.x1) + '" y1="' + SY(d.y1) + '" x2="' + SX(d.x2) + '" y2="' + SY(d.y2) + '" ' + common + '/>');
     } else if (d.t === 'poly') {
       const pts = d.pts.map(p => SX(p[0]) + ',' + SY(p[1])).join(' ');
       out.push(d.closed
-        ? '<polygon points="' + pts + '" fill="none" stroke="' + col + '" ' + SW + '/>'
-        : '<polyline points="' + pts + '" fill="none" stroke="' + col + '" ' + SW + '/>');
+        ? '<polygon points="' + pts + '" fill="none" ' + common + '/>'
+        : '<polyline points="' + pts + '" fill="none" ' + common + '/>');
     } else if (d.t === 'circle') {
-      out.push('<circle cx="' + SX(d.cx) + '" cy="' + SY(d.cy) + '" r="' + d.r + '" fill="none" stroke="' + col + '" ' + SW + '/>');
+      out.push('<circle cx="' + SX(d.cx) + '" cy="' + SY(d.cy) + '" r="' + d.r + '" fill="none" ' + common + '/>');
     } else if (d.t === 'arc') {
       let span = (d.a2 - d.a1) % 360; if (span <= 0) span += 360;
       const steps = Math.max(6, Math.ceil(span / 15));
@@ -2402,29 +2550,47 @@ function renderDrawingPreview(model){
         const a = (d.a1 + span * k / steps) * Math.PI / 180;
         pts.push(SX(d.cx + d.r * Math.cos(a)) + ',' + SY(d.cy + d.r * Math.sin(a)));
       }
-      out.push('<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + col + '" ' + SW + '/>');
+      out.push('<polyline points="' + pts.join(' ') + '" fill="none" ' + common + '/>');
     } else if (d.t === 'text' && d.text) {
       const fs = Math.max(d.h * 1.35, 0.5);
       const anchor = d.halign === 1 ? 'middle' : d.halign === 2 ? 'end' : 'start';
       const base = d.valign === 2 ? 'central' : 'alphabetic';
-      out.push('<text x="' + SX(d.x) + '" y="' + SY(d.y) + '" font-size="' + fs.toFixed(1) + '" fill="' + col + '" text-anchor="' + anchor + '" dominant-baseline="' + base + '" font-family="Pretendard, system-ui, sans-serif">' + escapeHtml(d.text) + '</text>');
+      out.push('<text x="' + SX(d.x) + '" y="' + SY(d.y) + '" class="' + st.cls + '" font-size="' + fs.toFixed(1) + '" fill="' + st.color + '"' + opA + ' text-anchor="' + anchor + '" dominant-baseline="' + base + '" font-family="Pretendard, system-ui, sans-serif">' + escapeHtml(d.text) + '</text>');
     } else if (d.t === 'solid') {
       const pts = d.pts.map(p => SX(p[0]) + ',' + SY(p[1])).join(' ');
-      out.push('<polygon points="' + pts + '" fill="' + col + '" fill-opacity="0.25" stroke="' + col + '" ' + SW + '/>');
+      out.push('<polygon points="' + pts + '" class="' + st.cls + '" fill="' + st.color + '" fill-opacity="0.25" stroke="' + st.color + '" stroke-width="' + st.sw + '"' + opA + ' vector-effect="non-scaling-stroke"/>');
     }
   }
   if (settings.drawingNum && res.callouts.length) {
-    const ch = CALL_PREVIEW_HEX;
+    const callStyleOf = c => {
+      const isAdd = c.group.layerKind === 'addbar';
+      const isSel = !!(selKey && c.group.key === selKey);
+      let cls = 'callout-el' + (isAdd ? ' is-addbar-callout' : '');
+      let color = CALL_PREVIEW_HEX;
+      let wL = 1.7, wM = 1.6, wC = 1.8, op = 1;
+      if (isSel) { cls += ' is-selected is-highlighted'; color = '#dc2626'; wL = 3.4; wM = 3.0; wC = 3.4; }
+      else if (focusAdd) {
+        if (isAdd) { cls += ' is-addbar-highlighted'; color = '#ea580c'; wL = 2.8; wM = 2.4; wC = 2.8; }
+        else { op = 0.3; }
+      }
+      return { cls: cls, color: color, wL: wL, wM: wM, wC: wC, op: op };
+    };
     for (const c of res.callouts) {
-      for (const sg of c.lines) out.push('<line x1="' + SX(sg[0]) + '" y1="' + SY(sg[1]) + '" x2="' + SX(sg[2]) + '" y2="' + SY(sg[3]) + '" stroke="' + ch + '" stroke-width="1.7" vector-effect="non-scaling-stroke"/>');
+      const st = callStyleOf(c);
+      const opA = st.op < 1 ? ' opacity="' + st.op + '"' : '';
+      for (const sg of c.lines) out.push('<line x1="' + SX(sg[0]) + '" y1="' + SY(sg[1]) + '" x2="' + SX(sg[2]) + '" y2="' + SY(sg[3]) + '" class="' + st.cls + ' callout-line" data-no="' + c.group.no + '" stroke="' + st.color + '" stroke-width="' + st.wL + '"' + opA + ' vector-effect="non-scaling-stroke"/>');
     }
     for (const c of res.callouts) {
-      for (const mk of c.markers) out.push('<circle cx="' + SX(mk.x) + '" cy="' + SY(mk.y) + '" r="' + CALL_MARK_R + '" fill="#ffffff" fill-opacity="0.9" stroke="' + ch + '" stroke-width="1.6" vector-effect="non-scaling-stroke"/>');
+      const st = callStyleOf(c);
+      const opA = st.op < 1 ? ' opacity="' + st.op + '"' : '';
+      for (const mk of c.markers) out.push('<circle cx="' + SX(mk.x) + '" cy="' + SY(mk.y) + '" r="' + CALL_MARK_R + '" class="' + st.cls + ' callout-marker" data-no="' + c.group.no + '" fill="#ffffff" fill-opacity="0.9" stroke="' + st.color + '" stroke-width="' + st.wM + '"' + opA + ' vector-effect="non-scaling-stroke"/>');
     }
     for (const c of res.callouts) {
-      out.push('<circle cx="' + SX(c.cx) + '" cy="' + SY(c.cy) + '" r="' + CALL_R + '" fill="#ffffff" stroke="' + ch + '" stroke-width="1.8" vector-effect="non-scaling-stroke"/>');
-      out.push('<text x="' + SX(c.cx) + '" y="' + SY(c.cy) + '" font-size="' + (CALL_TH * 1.35).toFixed(1) + '" font-weight="700" fill="' + ch + '" text-anchor="middle" dominant-baseline="central" font-family="Pretendard, system-ui, sans-serif">' + c.group.no + '</text>');
-      out.push('<text x="' + SX(c.labelX) + '" y="' + SY(c.cy) + '" font-size="' + (CALL_TH * 1.35).toFixed(1) + '" font-weight="600" fill="' + ch + '" text-anchor="' + (c.labelAlign === 2 ? 'end' : 'start') + '" dominant-baseline="central" font-family="Pretendard, system-ui, sans-serif" textLength="' + c.tw.toFixed(1) + '" lengthAdjust="spacingAndGlyphs">' + escapeHtml(c.label) + '</text>');
+      const st = callStyleOf(c);
+      const opA = st.op < 1 ? ' opacity="' + st.op + '"' : '';
+      out.push('<circle cx="' + SX(c.cx) + '" cy="' + SY(c.cy) + '" r="' + CALL_R + '" class="' + st.cls + ' callout-no" data-no="' + c.group.no + '" fill="#ffffff" stroke="' + st.color + '" stroke-width="' + st.wC + '"' + opA + ' vector-effect="non-scaling-stroke"/>');
+      out.push('<text x="' + SX(c.cx) + '" y="' + SY(c.cy) + '" class="' + st.cls + ' callout-text" data-no="' + c.group.no + '" font-size="' + (CALL_TH * 1.35).toFixed(1) + '" font-weight="' + (st.color === '#0b7a3b' ? 700 : 800) + '" fill="' + st.color + '"' + opA + ' text-anchor="middle" dominant-baseline="central" font-family="Pretendard, system-ui, sans-serif">' + c.group.no + '</text>');
+      out.push('<text x="' + SX(c.labelX) + '" y="' + SY(c.cy) + '" class="' + st.cls + ' callout-text" data-no="' + c.group.no + '" font-size="' + (CALL_TH * 1.35).toFixed(1) + '" font-weight="' + (st.color === '#0b7a3b' ? 600 : 800) + '" fill="' + st.color + '"' + opA + ' text-anchor="' + (c.labelAlign === 2 ? 'end' : 'start') + '" dominant-baseline="central" font-family="Pretendard, system-ui, sans-serif" textLength="' + c.tw.toFixed(1) + '" lengthAdjust="spacingAndGlyphs">' + escapeHtml(c.label) + '</text>');
     }
   }
   if (res.table) {
@@ -2484,18 +2650,19 @@ function renderPreview(opts){
   $('previewBody').hidden = !hasData;
   if (!hasData) {
     $('rowInfo').textContent = '';
-    $('card-anchor').hidden = true;
     $('card-hook').hidden = true;
     $('zoneField').hidden = true;
     $('posField').hidden = false;
     $('btnDxfCallouts').disabled = true;
-    state.anchorSig = null;
     state.hookSig = null;
     state.zoneSig = null;
+    applyDrawTools();
     return;
   }
 
   const model = computeModel();
+  if (state.selectedCalloutKey && !model.rows.some(r => r.key === state.selectedCalloutKey)) state.selectedCalloutKey = null;
+  applyDrawTools();
   const nData = model.rows.length;
   const hookCount = model.rows.filter(r => r.hookOn).length;
   const N = dataRowCount(nData, hookCount);
@@ -2546,11 +2713,9 @@ function renderPreview(opts){
   $('sumWeight').textContent = fmt3(model.totalWeight);
   $('sumSub').textContent = model.totalQty.toLocaleString('ko-KR') + '개 · 전체 길이 ' + fmt3(model.totalMm / 1000) + ' m';
 
-  // 앵커(절곡) · 갈고리(꺾임) 길이 목록
-  if (state.anchorSig !== anchorSignature(model)) renderAnchorList(model);
-  else updateAnchorRows(model);
+  // 보강근 · 갈고리(앵커) 길이 목록 — 보강근/갈고리 레이어 NO만
   if (state.hookSig !== hookSignature(model)) renderHookList(model);
-  else updateHookRows(model);
+  else { updateHookRows(model); applyHookFilter(); }
 
   // 도면 구역(Zone) UI · 도면 + 넘버 + 표 미리보기
   renderZoneUI(model);
@@ -3192,6 +3357,21 @@ $('btnAll').addEventListener('click', () => { state.layerMap.forEach(L => L.incl
 $('btnNone').addEventListener('click', () => { state.layerMap.forEach(L => L.include = false); renderLayerList(); renderPreview(); });
 $('btnOtherLayers').addEventListener('click', () => { othersOpen = !othersOpen; applyOthersOpen(); });
 
+// 보강근·갈고리 카드 필터 칩 (전체 / 보강근만 / 갈고리만)
+$('hookFilter').querySelectorAll('.kchip').forEach(b => b.addEventListener('click', () => {
+  state.kindFilter.addbar = b.dataset.kind;
+  updateKindFilterUI();
+  applyHookFilter();
+}));
+// 보강근 강조 토글 (도면 미리보기 화면 전용 — DXF 다운로드 색상은 그대로)
+$('btnAddbarHighlight').addEventListener('click', () => {
+  settings.addbarHighlight = !settings.addbarHighlight;
+  applyDrawTools();
+  if (previewTab === 'drawing') renderDrawingPreview(computeModel());
+  const z = $('zoomOverlay');
+  if (z && !z.hidden) $('zoomCanvas').innerHTML = $('drawPreview').innerHTML;
+});
+
 $('inStruct').addEventListener('input', () => { settings.struct = $('inStruct').value; storeSet('struct', settings.struct); renderPreview(); });
 $('inNote').addEventListener('input', () => { settings.note = $('inNote').value; storeSet('note', settings.note); renderPreview(); });
 $('inRound').addEventListener('change', () => { settings.round = parseInt($('inRound').value, 10) || 1; storeSet('round', String(settings.round)); renderPreview(); });
@@ -3282,11 +3462,13 @@ window.__rebar = {
   getState: () => ({
     entityCount: state.entities.length,
     typeCounts: state.typeCounts,
-    layers: [...state.layerMap.values()].map(L => ({ name:L.name, count:L.count, total:L.total, include:L.include, target: !!L.target, spec:L.spec, hook: !!L.hook })),
+    layers: [...state.layerMap.values()].map(L => ({ name:L.name, count:L.count, total:L.total, include:L.include, target: !!L.target, spec:L.spec, hook: !!L.hook, kind: L.kind || layerKindOf(L.name) })),
     noTargetLayers: state.noTargetLayers,
     bbox: state.bbox,
     anchors: Object.assign({}, state.anchors),
-    hooks: Object.assign({}, state.hooks)
+    hooks: Object.assign({}, state.hooks),
+    selectedCalloutKey: state.selectedCalloutKey,
+    kindFilter: Object.assign({}, state.kindFilter)
   }),
   computeModel,
   buildGroups,
@@ -3298,6 +3480,8 @@ window.__rebar = {
   buildCalloutsDxf,
   buildCsv,
   hookCellPrims,
+  hookCardRows,
+  layerKindOf,
   isTargetRebarLayer,
   normalizeLayerName,
   TARGET_REBAR_LAYERS,
