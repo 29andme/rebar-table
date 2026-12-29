@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>철근 길이표</title>
+<style>
+:root{
+  --ground:#F6F7F9; --card:#FFFFFF; --fill:#F3F4F6;
+  --text:#111214; --quiet:#6B7078; --faint:#9AA0A8;
+  --key:#000000; --on-key:#FFFFFF;
+  --line:#D9DDE3; --line-strong:#B7BCC5;
+  --danger:#B3261E;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --ground:#101114; --card:#1B1D22; --fill:rgb(255 255 255 / .07);
+    --text:#F4F5F7; --quiet:#B6BAC4; --faint:#7E8490;
+    --key:#F4F5F7; --on-key:#111214;
+    --line:#3A3E46; --line-strong:#5D636E;
+    --danger:#FF8A7A;
+  }
+}
+*{ box-sizing:border-box; }
+html,body{ margin:0; padding:0; }
+body{
+  background:var(--ground); color:var(--text);
+  font-family:Pretendard, system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  font-size:15px; line-height:1.45; font-variant-numeric:tabular-nums;
+  word-break:keep-all; overflow-wrap:break-word;
+  -webkit-tap-highlight-color:transparent;
+  padding-bottom:calc(28px + env(safe-area-inset-bottom));
+}
+button, input, select{ font:inherit; color:inherit; }
+button{ cursor:pointer; }
+h1,h2,p{ margin:0; }
+
+.wrap{ max-width:1160px; margin:0 auto; padding:20px 16px 0; }
+.top{ padding:6px 2px 16px; }
+.top h1{ font-size:24px; font-weight:700; letter-spacing:-0.02em; line-height:1.15; text-wrap:balance; }
+.top .sub{ margin-top:6px; color:var(--quiet); font-size:13.5px; }
+
+.layout{ display:grid; grid-template-columns:minmax(0,1fr); gap:14px; }
+.col-left{ display:flex; flex-direction:column; gap:14px; min-width:0; }
+.col-right{ min-width:0; }
+
+.card{
+  background:var(--card); border-radius:20px; padding:18px 16px 16px;
+}
+.card h2{ font-size:13px; font-weight:600; color:var(--quiet); letter-spacing:0.01em; margin-bottom:10px; }
+.card h2 .n{ color:var(--faint); margin-right:6px; }
+
+/* ---- drop area ---- */
+.drop{
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
+  background:var(--fill); border-radius:12px; min-height:96px; padding:16px 12px; text-align:center;
+  transition:transform 120ms ease-out, box-shadow 120ms ease-out;
+  user-select:none; width:100%;
+}
+.drop:active{ transform:scale(.985); }
+.drop.over{ box-shadow:0 0 0 2px var(--key); }
+.drop .drop-main{ font-size:15px; font-weight:600; }
+.drop .drop-sub{ font-size:12.5px; color:var(--quiet); }
+.drop input[type=file]{ display:none; }
+
+.row-btns{ display:flex; gap:8px; margin-top:10px; }
+.btn{
+  border:none; border-radius:12px; min-height:46px; padding:0 16px;
+  display:inline-flex; align-items:center; justify-content:center; text-align:center;
+  font-size:14.5px; font-weight:600; transition:transform 120ms ease-out, opacity 120ms ease-out;
+}
+.btn:active{ transform:scale(.97); }
+.btn:disabled{ opacity:.4; pointer-events:none; }
+.btn.primary{ background:var(--key); color:var(--on-key); }
+.btn.secondary{ background:var(--fill); color:var(--text); }
+.btn.grow{ flex:1 1 0; min-width:0; }
+
+.msg{ margin-top:10px; font-size:13px; color:var(--quiet); }
+.msg.error{ color:var(--danger); }
+.msg.ok{ color:var(--text); }
+.msg b{ font-weight:600; }
+
+/* ---- layers ---- */
+.card-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:4px; }
+.card-head h2{ margin-bottom:0; }
+.head-actions{ display:flex; gap:2px; }
+.linkbtn{
+  border:none; background:none; color:var(--quiet); font-size:12.5px; font-weight:500;
+  min-height:44px; padding:0 8px; border-radius:10px;
+}
+.linkbtn:active{ transform:scale(.97); }
+
+.layer-list{ margin-top:6px; display:flex; flex-direction:column; }
+.layer-row{
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px;
+  padding:8px 0; min-height:52px;
+}
+.layer-row .lmid{ min-width:0; }
+.layer-row .lname{ display:block; font-size:14px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.layer-row .lmeta{ display:block; font-size:12px; color:var(--quiet); margin-top:1px; }
+.layer-row.off .lname, .layer-row.off .lmeta{ opacity:.45; }
+.layer-row select{ width:96px; }
+
+input[type=checkbox].cb{
+  appearance:none; -webkit-appearance:none; width:22px; height:22px; flex:none; margin:0;
+  border:1.5px solid var(--quiet); border-radius:6px; background:var(--card); position:relative;
+}
+input[type=checkbox].cb:checked{ background:var(--key); border-color:var(--key); }
+input[type=checkbox].cb:checked::after{
+  content:""; position:absolute; left:6px; top:2px; width:6px; height:11px;
+  border:solid var(--on-key); border-width:0 2.5px 2.5px 0; transform:rotate(45deg);
+}
+.tap-area{ display:flex; align-items:center; min-height:44px; cursor:pointer; }
+
+/* ---- fields ---- */
+.fields{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px 10px; }
+.field{ display:flex; flex-direction:column; gap:5px; min-width:0; }
+.field.wide{ grid-column:1 / -1; }
+.field label, .field .flabel{ font-size:12px; color:var(--quiet); font-weight:500; }
+.field input[type=text], .field select, .layer-row select{
+  appearance:none; -webkit-appearance:none;
+  background-color:var(--fill); border:none; border-radius:12px; height:44px; padding:0 30px 0 12px;
+  font-size:14.5px; font-weight:500; width:100%; color:var(--text);
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'><path d='M3 5l4 4 4-4' fill='none' stroke='%236B7078' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+  background-repeat:no-repeat; background-position:right 10px center;
+}
+.field input[type=text], .layer-row select{ background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'><path d='M3 5l4 4 4-4' fill='none' stroke='%236B7078' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/></svg>"); }
+.field input[type=text]{ background-image:none; padding-right:12px; }
+.field select:focus, .field input[type=text]:focus{ outline:none; box-shadow:0 0 0 2px var(--key); }
+.switch-line{ grid-column:1 / -1; display:flex; align-items:center; gap:10px; min-height:44px; cursor:pointer; }
+.switch-line .swt{ font-size:13.5px; color:var(--text); font-weight:500; }
+.switch-line .swt small{ display:block; color:var(--quiet); font-size:12px; font-weight:400; }
+
+/* ---- preview ---- */
+.preview-card{ padding-bottom:18px; }
+.preview-top{ display:flex; align-items:baseline; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+.preview-top h2{ margin:0; }
+.rowinfo{ font-size:12px; color:var(--quiet); }
+.swipe{ display:none; margin-top:6px; font-size:12px; color:var(--quiet); text-align:right; }
+@media (max-width: 720px){ .swipe{ display:block; } }
+.scrollx{ overflow-x:auto; -webkit-overflow-scrolling:touch; margin:0 -4px; padding:0 4px 4px; }
+
+table.bom{ border-collapse:collapse; width:100%; min-width:660px; table-layout:fixed; font-size:12.5px; }
+table.bom th, table.bom td{
+  border:1px solid var(--line-strong); text-align:center; vertical-align:middle;
+  padding:3px 2px; height:30px; font-weight:500; white-space:nowrap; overflow:hidden;
+}
+table.bom thead th{ background:var(--fill); font-weight:600; font-size:12px; color:var(--text); }
+table.bom thead th.lbl{ font-weight:600; }
+table.bom .struct{ padding:0 10px; }
+table.bom .struct .inner{ display:flex; align-items:center; justify-content:center; position:relative; min-height:24px; }
+table.bom .struct .sname{ font-weight:700; font-size:14px; }
+table.bom .struct .snote{ position:absolute; right:0; top:50%; transform:translateY(-50%); color:var(--quiet); font-size:12px; font-weight:500; }
+table.bom tbody td{ font-variant-numeric:tabular-nums; }
+table.bom tbody tr.pad td{ color:transparent; }
+table.bom tbody td.has{ font-weight:600; }
+table.bom tfoot th, table.bom tfoot td{ background:var(--fill); font-weight:600; }
+table.bom tfoot td{ font-variant-numeric:tabular-nums; }
+table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
+
+.summary{ display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; margin-top:18px; }
+.summary .skey{ font-size:13px; color:var(--quiet); font-weight:500; align-self:center; }
+.summary .sval{ display:flex; align-items:baseline; gap:4px; }
+.summary .sval #sumWeight{ font-size:34px; font-weight:700; letter-spacing:-0.02em; line-height:1.1; }
+.summary .sval .unit{ font-size:19px; color:var(--quiet); font-weight:600; }
+.summary .ssub{ font-size:13px; color:var(--quiet); }
+
+.actions{ display:flex; gap:10px; margin-top:16px; }
+.hint{ margin-top:10px; font-size:12px; color:var(--quiet); }
+
+.empty{ color:var(--quiet); font-size:14px; padding:26px 0 18px; text-align:center; }
+[hidden]{ display:none !important; }
+
+@media (min-width: 980px){
+  .wrap{ padding-top:28px; }
+  .layout{ grid-template-columns:380px minmax(0,1fr); gap:16px; align-items:start; }
+  .col-left{ position:sticky; top:16px; }
+  .card{ padding:20px 20px 18px; }
+  .top h1{ font-size:28px; }
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <h1>철근 길이표</h1>
+    <p class="sub">DXF 도면에서 철근 길이를 읽어, 캐드에 그대로 붙여넣을 수 있는 표(DXF)와 엑셀용 CSV로 만들어 줍니다.</p>
+  </header>
+
+  <div class="layout">
+    <div class="col-left">
+
+      <section class="card" id="card-file">
+        <h2><span class="n">1</span>도면 DXF</h2>
+        <div class="drop" id="drop" role="button" tabindex="0" aria-label="DXF 파일 고르기">
+          <span class="drop-main">DXF 파일 불러오기</span>
+          <span class="drop-sub">여기로 끌어다 놓거나 눌러서 고르세요 · UTF-8 / EUC-KR</span>
+          <input type="file" id="fileInput" accept=".dxf,application/dxf,text/plain">
+        </div>
+        <div class="row-btns">
+          <button class="btn secondary grow" id="btnSample" type="button">샘플 불러오기 (540mm×37개)</button>
+        </div>
+        <p class="msg" id="fileMsg" hidden></p>
+      </section>
+
+      <section class="card" id="card-layers" hidden>
+        <div class="card-head">
+          <h2><span class="n">2</span>레이어 → 규격</h2>
+          <div class="head-actions">
+            <button class="linkbtn" id="btnAll" type="button">전체 선택</button>
+            <button class="linkbtn" id="btnNone" type="button">전체 해제</button>
+          </div>
+        </div>
+        <div class="layer-list" id="layerList"></div>
+      </section>
+
+      <section class="card" id="card-settings">
+        <h2><span class="n">3</span>표 설정</h2>
+        <div class="fields">
+          <div class="field">
+            <label for="inStruct">구조기호</label>
+            <input type="text" id="inStruct" placeholder="예: PS1" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="inNote">규격 메모</label>
+            <input type="text" id="inNote" placeholder="예: (3025x150)" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="inRound">길이 반올림</label>
+            <select id="inRound">
+              <option value="1">1mm 그대로</option>
+              <option value="5">5mm 단위</option>
+              <option value="10">10mm 단위</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="inRows">표 행 수</label>
+            <select id="inRows">
+              <option value="auto">자동 (데이터+2행)</option>
+              <option value="fixed">양식과 동일 (34행)</option>
+              <option value="exact">데이터 행만</option>
+            </select>
+          </div>
+          <label class="switch-line" for="inForm">
+            <input type="checkbox" class="cb" id="inForm">
+            <span class="swt">우측 ‘형태(mm)’ 빈 칸 포함
+              <small>직선 측정 표에서는 보통 필요 없습니다</small>
+            </span>
+          </label>
+        </div>
+      </section>
+
+    </div>
+
+    <div class="col-right">
+      <section class="card preview-card" id="card-preview">
+        <div class="preview-top">
+          <h2><span class="n">4</span>표 미리보기</h2>
+          <span class="rowinfo" id="rowInfo"></span>
+        </div>
+
+        <p class="empty" id="emptyMsg">DXF를 불러오면 계산된 표가 여기에 나타납니다.<br>위의 ‘샘플 불러오기’로 바로 확인해 볼 수 있습니다.</p>
+
+        <div id="previewBody" hidden>
+          <div class="scrollx">
+            <table class="bom" id="bomTable" aria-label="철근 길이표 미리보기"></table>
+          </div>
+          <p class="swipe">표는 좌우로 밀어서 볼 수 있어요 →</p>
+
+          <div class="summary">
+            <span class="skey">총중량</span>
+            <span class="sval"><span id="sumWeight">0.000</span><span class="unit">kg</span></span>
+            <span class="ssub" id="sumSub"></span>
+          </div>
+
+          <div class="actions">
+            <button class="btn primary grow" id="btnDxf" type="button">DXF 다운로드</button>
+            <button class="btn secondary grow" id="btnCsv" type="button">CSV 다운로드</button>
+          </div>
+          <p class="hint">DXF는 원점 (0,0)에서 시작합니다 · 레이어 0 / 0. TEX / BOM-REINFORCEMENT · 문자 높이 약 57, 행 높이 150</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script id="dxf-bp" type="application/json">{"head": "  0\nSECTION\n  2\nHEADER\n  9\n$ACADVER\n  1\nAC1021\n  9\n$ACADMAINTVER\n 70\n25\n  9\n$DWGCODEPAGE\n  3\nANSI_949\n  9\n$LASTSAVEDBY\n  1\nrebar-table\n  9\n$INSBASE\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$EXTMIN\n 10\n__MINX__\n 20\n__MINY__\n 30\n0.0\n  9\n$EXTMAX\n 10\n__MAXX__\n 20\n__MAXY__\n 30\n0.0\n  9\n$LIMMIN\n 10\n0.0\n 20\n0.0\n  9\n$LIMMAX\n 10\n420.0\n 20\n297.0\n  9\n$ORTHOMODE\n 70\n0\n  9\n$REGENMODE\n 70\n1\n  9\n$FILLMODE\n 70\n1\n  9\n$QTEXTMODE\n 70\n0\n  9\n$MIRRTEXT\n 70\n1\n  9\n$LTSCALE\n 40\n10.0\n  9\n$ATTMODE\n 70\n1\n  9\n$TEXTSIZE\n 40\n57.142854\n  9\n$TRACEWID\n 40\n1.0\n  9\n$TEXTSTYLE\n  7\nStandard\n  9\n$CLAYER\n  8\n0\n  9\n$CELTYPE\n  6\nByLayer\n  9\n$CECOLOR\n 62\n256\n  9\n$CELTSCALE\n 40\n1.0\n  9\n$DISPSILH\n 70\n0\n  9\n$DIMSCALE\n 40\n1.0\n  9\n$DIMASZ\n 40\n2.5\n  9\n$DIMEXO\n 40\n0.625\n  9\n$DIMDLI\n 40\n3.75\n  9\n$DIMRND\n 40\n0.0\n  9\n$DIMDLE\n 40\n0.0\n  9\n$DIMEXE\n 40\n1.25\n  9\n$DIMTP\n 40\n0.0\n  9\n$DIMTM\n 40\n0.0\n  9\n$DIMTXT\n 40\n2.5\n  9\n$DIMCEN\n 40\n2.5\n  9\n$DIMTSZ\n 40\n0.0\n  9\n$DIMTOL\n 70\n0\n  9\n$DIMLIM\n 70\n0\n  9\n$DIMTIH\n 70\n0\n  9\n$DIMTOH\n 70\n0\n  9\n$DIMSE1\n 70\n0\n  9\n$DIMSE2\n 70\n0\n  9\n$DIMTAD\n 70\n1\n  9\n$DIMZIN\n 70\n8\n  9\n$DIMBLK\n  1\n\n  9\n$DIMASO\n 70\n1\n  9\n$DIMSHO\n 70\n1\n  9\n$DIMPOST\n  1\n\n  9\n$DIMAPOST\n  1\n\n  9\n$DIMALT\n 70\n0\n  9\n$DIMALTD\n 70\n3\n  9\n$DIMALTF\n 40\n0.03937007874\n  9\n$DIMLFAC\n 40\n1.0\n  9\n$DIMTOFL\n 70\n1\n  9\n$DIMTVP\n 40\n0.0\n  9\n$DIMTIX\n 70\n0\n  9\n$DIMSOXD\n 70\n0\n  9\n$DIMSAH\n 70\n0\n  9\n$DIMBLK1\n  1\n\n  9\n$DIMBLK2\n  1\n\n  9\n$DIMSTYLE\n  2\nISO-25\n  9\n$DIMCLRD\n 70\n0\n  9\n$DIMCLRE\n 70\n0\n  9\n$DIMCLRT\n 70\n0\n  9\n$DIMTFAC\n 40\n1.0\n  9\n$DIMGAP\n 40\n0.625\n  9\n$DIMJUST\n 70\n0\n  9\n$DIMSD1\n 70\n0\n  9\n$DIMSD2\n 70\n0\n  9\n$DIMTOLJ\n 70\n0\n  9\n$DIMTZIN\n 70\n8\n  9\n$DIMALTZ\n 70\n0\n  9\n$DIMALTTZ\n 70\n0\n  9\n$DIMUPT\n 70\n0\n  9\n$DIMDEC\n 70\n2\n  9\n$DIMTDEC\n 70\n2\n  9\n$DIMALTU\n 70\n2\n  9\n$DIMALTTD\n 70\n3\n  9\n$DIMTXSTY\n  7\nStandard\n  9\n$DIMAUNIT\n 70\n0\n  9\n$DIMADEC\n 70\n0\n  9\n$DIMALTRND\n 40\n0.0\n  9\n$DIMAZIN\n 70\n0\n  9\n$DIMDSEP\n 70\n44\n  9\n$DIMATFIT\n 70\n3\n  9\n$DIMFRAC\n 70\n0\n  9\n$DIMLDRBLK\n  1\n\n  9\n$DIMLUNIT\n 70\n2\n  9\n$DIMLWD\n 70\n-2\n  9\n$DIMLWE\n 70\n-2\n  9\n$DIMTMOVE\n 70\n0\n  9\n$DIMFXL\n 40\n1.0\n  9\n$DIMFXLON\n 70\n0\n  9\n$DIMJOGANG\n 40\n0.785398163397\n  9\n$DIMTFILL\n 70\n0\n  9\n$DIMTFILLCLR\n 70\n0\n  9\n$DIMARCSYM\n 70\n0\n  9\n$DIMLTYPE\n  6\n\n  9\n$DIMLTEX1\n  6\n\n  9\n$DIMLTEX2\n  6\n\n  9\n$LUNITS\n 70\n2\n  9\n$LUPREC\n 70\n4\n  9\n$SKETCHINC\n 40\n1.0\n  9\n$FILLETRAD\n 40\n10.0\n  9\n$AUNITS\n 70\n0\n  9\n$AUPREC\n 70\n2\n  9\n$MENU\n  1\n.\n  9\n$ELEVATION\n 40\n0.0\n  9\n$PELEVATION\n 40\n0.0\n  9\n$THICKNESS\n 40\n0.0\n  9\n$LIMCHECK\n 70\n0\n  9\n$CHAMFERA\n 40\n0.0\n  9\n$CHAMFERB\n 40\n0.0\n  9\n$CHAMFERC\n 40\n0.0\n  9\n$CHAMFERD\n 40\n0.0\n  9\n$SKPOLY\n 70\n0\n  9\n$TDCREATE\n 40\n2461404.5319560184\n  9\n$TDUCREATE\n 40\n2458532.153996898\n  9\n$TDUPDATE\n 40\n2461404.5319560184\n  9\n$TDUUPDATE\n 40\n2458532.1544311\n  9\n$TDINDWG\n 40\n0.0\n  9\n$TDUSRTIMER\n 40\n0.0\n  9\n$USRTIMER\n 70\n1\n  9\n$ANGBASE\n 50\n0.0\n  9\n$ANGDIR\n 70\n0\n  9\n$PDMODE\n 70\n0\n  9\n$PDSIZE\n 40\n0.0\n  9\n$PLINEWID\n 40\n0.0\n  9\n$SPLFRAME\n 70\n0\n  9\n$SPLINETYPE\n 70\n6\n  9\n$SPLINESEGS\n 70\n8\n  9\n$HANDSEED\n  5\n__HANDSEED__\n  9\n$SURFTAB1\n 70\n6\n  9\n$SURFTAB2\n 70\n6\n  9\n$SURFTYPE\n 70\n6\n  9\n$SURFU\n 70\n6\n  9\n$SURFV\n 70\n6\n  9\n$UCSBASE\n  2\n\n  9\n$UCSNAME\n  2\n\n  9\n$UCSORG\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$UCSXDIR\n 10\n1.0\n 20\n0.0\n 30\n0.0\n  9\n$UCSYDIR\n 10\n0.0\n 20\n1.0\n 30\n0.0\n  9\n$UCSORTHOREF\n  2\n\n  9\n$UCSORTHOVIEW\n 70\n0\n  9\n$UCSORGTOP\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$UCSORGBOTTOM\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$UCSORGLEFT\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$UCSORGRIGHT\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$UCSORGFRONT\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$UCSORGBACK\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$PUCSBASE\n  2\n\n  9\n$PUCSNAME\n  2\n\n  9\n$PUCSORG\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$PUCSXDIR\n 10\n1.0\n 20\n0.0\n 30\n0.0\n  9\n$PUCSYDIR\n 10\n0.0\n 20\n1.0\n 30\n0.0\n  9\n$PUCSORTHOREF\n  2\n\n  9\n$PUCSORTHOVIEW\n 70\n0\n  9\n$PUCSORGTOP\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$PUCSORGBOTTOM\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$PUCSORGLEFT\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$PUCSORGRIGHT\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$PUCSORGFRONT\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$PUCSORGBACK\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$USERI1\n 70\n0\n  9\n$USERI2\n 70\n0\n  9\n$USERI3\n 70\n0\n  9\n$USERI4\n 70\n0\n  9\n$USERI5\n 70\n0\n  9\n$USERR1\n 40\n0.0\n  9\n$USERR2\n 40\n0.0\n  9\n$USERR3\n 40\n0.0\n  9\n$USERR4\n 40\n0.0\n  9\n$USERR5\n 40\n0.0\n  9\n$WORLDVIEW\n 70\n1\n  9\n$SHADEDGE\n 70\n3\n  9\n$SHADEDIF\n 70\n70\n  9\n$TILEMODE\n 70\n1\n  9\n$MAXACTVP\n 70\n64\n  9\n$PINSBASE\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$PLIMCHECK\n 70\n0\n  9\n$PEXTMIN\n 10\n1e+20\n 20\n1e+20\n 30\n1e+20\n  9\n$PEXTMAX\n 10\n-1e+20\n 20\n-1e+20\n 30\n-1e+20\n  9\n$PLIMMIN\n 10\n0.0\n 20\n0.0\n  9\n$PLIMMAX\n 10\n420.0\n 20\n297.0\n  9\n$UNITMODE\n 70\n0\n  9\n$VISRETAIN\n 70\n1\n  9\n$PLINEGEN\n 70\n0\n  9\n$PSLTSCALE\n 70\n1\n  9\n$TREEDEPTH\n 70\n3020\n  9\n$CMLSTYLE\n  2\nStandard\n  9\n$CMLJUST\n 70\n0\n  9\n$CMLSCALE\n 40\n20.0\n  9\n$PROXYGRAPHICS\n 70\n1\n  9\n$MEASUREMENT\n 70\n1\n  9\n$CELWEIGHT\n370\n-1\n  9\n$ENDCAPS\n280\n0\n  9\n$JOINSTYLE\n280\n0\n  9\n$LWDISPLAY\n290\n0\n  9\n$INSUNITS\n 70\n4\n  9\n$HYPERLINKBASE\n  1\n\n  9\n$STYLESHEET\n  1\n\n  9\n$XEDIT\n290\n1\n  9\n$CEPSNTYPE\n380\n0\n  9\n$PSTYLEMODE\n290\n1\n  9\n$FINGERPRINTGUID\n  2\n{EE30B85A-DC21-44DA-B40C-858793B5960B}\n  9\n$VERSIONGUID\n  2\n{5D752799-721C-4208-84C0-2217461A7EE2}\n  9\n$EXTNAMES\n290\n1\n  9\n$PSVPSCALE\n 40\n0.0\n  9\n$OLESTARTUP\n290\n0\n  9\n$SORTENTS\n280\n127\n  9\n$INDEXCTL\n280\n0\n  9\n$HIDETEXT\n280\n1\n  9\n$XCLIPFRAME\n290\n1\n  9\n$HALOGAP\n280\n0\n  9\n$OBSCOLOR\n 70\n257\n  9\n$OBSLTYPE\n280\n0\n  9\n$INTERSECTIONDISPLAY\n280\n0\n  9\n$INTERSECTIONCOLOR\n 70\n257\n  9\n$DIMASSOC\n280\n2\n  9\n$PROJECTNAME\n  1\n\n  9\n$CAMERADISPLAY\n290\n0\n  9\n$LENSLENGTH\n 40\n50.0\n  9\n$CAMERAHEIGHT\n 40\n0.0\n  9\n$STEPSPERSEC\n 40\n24.0\n  9\n$STEPSIZE\n 40\n100.0\n  9\n$3DDWFPREC\n 40\n2.0\n  9\n$PSOLWIDTH\n 40\n0.005\n  9\n$PSOLHEIGHT\n 40\n0.08\n  9\n$LOFTANG1\n 40\n1.570796326795\n  9\n$LOFTANG2\n 40\n1.570796326795\n  9\n$LOFTMAG1\n 40\n0.0\n  9\n$LOFTMAG2\n 40\n0.0\n  9\n$LOFTPARAM\n 70\n7\n  9\n$LOFTNORMALS\n280\n1\n  9\n$LATITUDE\n 40\n37.795\n  9\n$LONGITUDE\n 40\n-122.394\n  9\n$NORTHDIRECTION\n 40\n0.0\n  9\n$TIMEZONE\n 70\n-8000\n  9\n$LIGHTGLYPHDISPLAY\n280\n1\n  9\n$TILEMODELIGHTSYNCH\n280\n1\n  9\n$CMATERIAL\n347\n20\n  9\n$SOLIDHIST\n280\n0\n  9\n$SHOWHIST\n280\n1\n  9\n$DWFFRAME\n280\n2\n  9\n$DGNFRAME\n280\n2\n  9\n$REALWORLDSCALE\n290\n1\n  9\n$INTERFERECOLOR\n 62\n256\n  9\n$CSHADOW\n280\n0\n  9\n$SHADOWPLANELOCATION\n 40\n0.0\n  0\nENDSEC\n  0\nSECTION\n  2\nCLASSES\n  0\nCLASS\n  1\nACDBDICTIONARYWDFLT\n  2\nAcDbDictionaryWithDefault\n  3\nObjectDBX Classes\n 90\n0\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nSUN\n  2\nAcDbSun\n  3\nSCENEOE\n 90\n1153\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nVISUALSTYLE\n  2\nAcDbVisualStyle\n  3\nObjectDBX Classes\n 90\n4095\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nMATERIAL\n  2\nAcDbMaterial\n  3\nObjectDBX Classes\n 90\n1153\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nSCALE\n  2\nAcDbScale\n  3\nObjectDBX Classes\n 90\n1153\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nTABLESTYLE\n  2\nAcDbTableStyle\n  3\nObjectDBX Classes\n 90\n4095\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nMLEADERSTYLE\n  2\nAcDbMLeaderStyle\n  3\nACDB_MLEADERSTYLE_CLASS\n 90\n4095\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nDICTIONARYVAR\n  2\nAcDbDictionaryVar\n  3\nObjectDBX Classes\n 90\n0\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nCELLSTYLEMAP\n  2\nAcDbCellStyleMap\n  3\nObjectDBX Classes\n 90\n1152\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nMENTALRAYRENDERSETTINGS\n  2\nAcDbMentalRayRenderSettings\n  3\nSCENEOE\n 90\n1024\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nACDBDETAILVIEWSTYLE\n  2\nAcDbDetailViewStyle\n  3\nObjectDBX Classes\n 90\n1025\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nACDBSECTIONVIEWSTYLE\n  2\nAcDbSectionViewStyle\n  3\nObjectDBX Classes\n 90\n1025\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nRASTERVARIABLES\n  2\nAcDbRasterVariables\n  3\nISM\n 90\n0\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nLAYOUT\n  2\nAcDbLayout\n  3\nObjectDBX Classes\n 90\n0\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nACDBPLACEHOLDER\n  2\nAcDbPlaceHolder\n  3\nObjectDBX Classes\n 90\n0\n 91\n0\n280\n0\n281\n0\n  0\nENDSEC\n  0\nSECTION\n  2\nTABLES\n  0\nTABLE\n  2\nVPORT\n  5\n8\n330\n0\n100\nAcDbSymbolTable\n 70\n1\n  0\nVPORT\n  5\n23\n330\n8\n100\nAcDbSymbolTableRecord\n100\nAcDbViewportTableRecord\n  2\n*Active\n 70\n0\n 10\n0.0\n 20\n0.0\n 11\n1.0\n 21\n1.0\n 12\n0.0\n 22\n0.0\n 13\n0.0\n 23\n0.0\n 14\n0.5\n 24\n0.5\n 15\n0.5\n 25\n0.5\n 16\n0.0\n 26\n0.0\n 36\n1.0\n 17\n0.0\n 27\n0.0\n 37\n0.0\n 40\n1000.0\n 41\n1.34\n 42\n50.0\n 43\n0.0\n 44\n0.0\n 50\n0.0\n 51\n0.0\n 71\n0\n 72\n1000\n 73\n1\n 74\n3\n 75\n0\n 76\n0\n 77\n0\n 78\n0\n281\n0\n 65\n0\n146\n0.0\n  0\nENDTAB\n  0\nTABLE\n  2\nLTYPE\n  5\n2\n330\n0\n100\nAcDbSymbolTable\n 70\n3\n  0\nLTYPE\n  5\n24\n330\n2\n100\nAcDbSymbolTableRecord\n100\nAcDbLinetypeTableRecord\n  2\nByBlock\n 70\n0\n  3\n\n 72\n65\n 73\n0\n 40\n0.0\n  0\nLTYPE\n  5\n25\n330\n2\n100\nAcDbSymbolTableRecord\n100\nAcDbLinetypeTableRecord\n  2\nByLayer\n 70\n0\n  3\n\n 72\n65\n 73\n0\n 40\n0.0\n  0\nLTYPE\n  5\n26\n330\n2\n100\nAcDbSymbolTableRecord\n100\nAcDbLinetypeTableRecord\n  2\nContinuous\n 70\n0\n  3\n\n 72\n65\n 73\n0\n 40\n0.0\n  0\nENDTAB\n  0\nTABLE\n  2\nLAYER\n  5\n1\n330\n0\n100\nAcDbSymbolTable\n 70\n4\n  0\nLAYER\n  5\n27\n330\n1\n100\nAcDbSymbolTableRecord\n100\nAcDbLayerTableRecord\n  2\n0\n 70\n0\n 62\n7\n  6\nContinuous\n370\n-3\n390\n13\n347\n21\n  0\nLAYER\n  5\n28\n330\n1\n100\nAcDbSymbolTableRecord\n100\nAcDbLayerTableRecord\n  2\nDefpoints\n 70\n0\n 62\n7\n  6\nContinuous\n290\n0\n370\n-3\n390\n13\n347\n21\n  0\nLAYER\n  5\n2F\n330\n1\n100\nAcDbSymbolTableRecord\n100\nAcDbLayerTableRecord\n  2\n0. TEX\n 70\n0\n 62\n7\n  6\nContinuous\n370\n-3\n390\n13\n347\n21\n  0\nLAYER\n  5\n30\n330\n1\n100\nAcDbSymbolTableRecord\n100\nAcDbLayerTableRecord\n  2\nBOM-REINFORCEMENT\n 70\n0\n 62\n7\n  6\nContinuous\n370\n-3\n390\n13\n347\n21\n  0\nENDTAB\n  0\nTABLE\n  2\nSTYLE\n  5\n5\n330\n0\n100\nAcDbSymbolTable\n 70\n3\n  0\nSTYLE\n  5\n29\n330\n5\n100\nAcDbSymbolTableRecord\n100\nAcDbTextStyleTableRecord\n  2\nStandard\n 70\n0\n 40\n0.0\n 41\n1.0\n 50\n0.0\n 71\n0\n 42\n2.5\n  3\ntxt\n  4\n\n  0\nSTYLE\n  5\n31\n330\n5\n100\nAcDbSymbolTableRecord\n100\nAcDbTextStyleTableRecord\n  2\nGHS\n 70\n0\n 40\n0.0\n 41\n0.75\n 50\n0.0\n 71\n0\n 42\n2.5\n  3\nromans.shx\n  4\nghs.shx\n  0\nSTYLE\n  5\n32\n330\n5\n100\nAcDbSymbolTableRecord\n100\nAcDbTextStyleTableRecord\n  2\nhsw\n 70\n0\n 40\n0.0\n 41\n1.0\n 50\n0.0\n 71\n0\n 42\n2.5\n  3\nmalgun.ttf\n  4\n\n  0\nENDTAB\n  0\nTABLE\n  2\nVIEW\n  5\n7\n330\n0\n100\nAcDbSymbolTable\n 70\n0\n  0\nENDTAB\n  0\nTABLE\n  2\nUCS\n  5\n6\n330\n0\n100\nAcDbSymbolTable\n 70\n0\n  0\nENDTAB\n  0\nTABLE\n  2\nAPPID\n  5\n3\n330\n0\n100\nAcDbSymbolTable\n 70\n3\n  0\nAPPID\n  5\n2A\n330\n3\n100\nAcDbSymbolTableRecord\n100\nAcDbRegAppTableRecord\n  2\nACAD\n 70\n0\n  0\nAPPID\n  5\n33\n330\n3\n100\nAcDbSymbolTableRecord\n100\nAcDbRegAppTableRecord\n  2\nHATCHBACKGROUNDCOLOR\n 70\n0\n  0\nAPPID\n  5\n34\n330\n3\n100\nAcDbSymbolTableRecord\n100\nAcDbRegAppTableRecord\n  2\nEZDXF\n 70\n0\n  0\nENDTAB\n  0\nTABLE\n  2\nDIMSTYLE\n  5\n4\n330\n0\n100\nAcDbSymbolTable\n 70\n1\n100\nAcDbDimStyleTable\n  0\nDIMSTYLE\n105\n2B\n330\n4\n100\nAcDbSymbolTableRecord\n100\nAcDbDimStyleTableRecord\n  2\nStandard\n 70\n0\n 40\n1.0\n 41\n2.5\n 42\n0.625\n 43\n3.75\n 44\n1.25\n 45\n0.0\n 46\n0.0\n 47\n0.0\n 48\n0.0\n 49\n2.5\n140\n2.5\n141\n2.5\n142\n0.0\n143\n0.03937007874\n144\n1.0\n145\n0.0\n146\n1.0\n147\n0.625\n148\n0.0\n 69\n0\n 70\n0\n 71\n0\n 72\n0\n 73\n0\n 74\n0\n 75\n0\n 76\n0\n 77\n1\n 78\n8\n 79\n3\n170\n0\n171\n3\n172\n1\n173\n0\n174\n0\n175\n0\n176\n0\n177\n0\n178\n0\n179\n2\n271\n2\n272\n2\n273\n2\n274\n3\n275\n0\n276\n0\n277\n2\n278\n44\n279\n0\n280\n0\n281\n0\n282\n0\n283\n0\n284\n8\n285\n0\n286\n0\n288\n0\n289\n3\n290\n0\n371\n-2\n372\n-2\n  0\nENDTAB\n  0\nTABLE\n  2\nBLOCK_RECORD\n  5\n9\n330\n0\n100\nAcDbSymbolTable\n 70\n2\n  0\nBLOCK_RECORD\n  5\n17\n330\n9\n100\nAcDbSymbolTableRecord\n100\nAcDbBlockTableRecord\n  2\n*Model_Space\n340\n1A\n 70\n0\n280\n1\n281\n0\n  0\nBLOCK_RECORD\n  5\n1B\n330\n9\n100\nAcDbSymbolTableRecord\n100\nAcDbBlockTableRecord\n  2\n*Paper_Space\n340\n1E\n 70\n0\n280\n1\n281\n0\n  0\nENDTAB\n  0\nENDSEC\n  0\nSECTION\n  2\nBLOCKS\n  0\nBLOCK\n  5\n18\n330\n17\n100\nAcDbEntity\n  8\n0\n100\nAcDbBlockBegin\n  2\n*Model_Space\n 70\n0\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  3\n*Model_Space\n  1\n\n  0\nENDBLK\n  5\n19\n330\n17\n100\nAcDbEntity\n  8\n0\n100\nAcDbBlockEnd\n  0\nBLOCK\n  5\n1C\n330\n1B\n100\nAcDbEntity\n  8\n0\n100\nAcDbBlockBegin\n  2\n*Paper_Space\n 70\n0\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  3\n*Paper_Space\n  1\n\n  0\nENDBLK\n  5\n1D\n330\n1B\n100\nAcDbEntity\n  8\n0\n100\nAcDbBlockEnd\n  0\nENDSEC\n  0\nSECTION\n  2\nENTITIES\n", "tail": "  0\nENDSEC\n  0\nSECTION\n  2\nOBJECTS\n  0\nDICTIONARY\n  5\nA\n330\n0\n100\nAcDbDictionary\n281\n1\n  3\nACAD_COLOR\n350\nB\n  3\nACAD_GROUP\n350\nC\n  3\nACAD_LAYOUT\n350\nD\n  3\nACAD_MATERIAL\n350\nE\n  3\nACAD_MLEADERSTYLE\n350\nF\n  3\nACAD_MLINESTYLE\n350\n10\n  3\nACAD_PLOTSETTINGS\n350\n11\n  3\nACAD_PLOTSTYLENAME\n350\n12\n  3\nACAD_SCALELIST\n350\n14\n  3\nACAD_TABLESTYLE\n350\n15\n  3\nACAD_VISUALSTYLE\n350\n16\n  3\nEZDXF_META\n350\n2D\n  0\nDICTIONARY\n  5\nB\n330\nA\n100\nAcDbDictionary\n281\n1\n  0\nDICTIONARY\n  5\nC\n330\nA\n100\nAcDbDictionary\n281\n1\n  0\nDICTIONARY\n  5\nD\n330\nA\n100\nAcDbDictionary\n281\n1\n  3\nModel\n350\n1A\n  3\nLayout1\n350\n1E\n  0\nDICTIONARY\n  5\nE\n330\nA\n100\nAcDbDictionary\n281\n1\n  3\nByBlock\n350\n1F\n  3\nByLayer\n350\n20\n  3\nGlobal\n350\n21\n  0\nDICTIONARY\n  5\nF\n330\nA\n100\nAcDbDictionary\n281\n1\n  3\nStandard\n350\n2C\n  0\nDICTIONARY\n  5\n10\n330\nA\n100\nAcDbDictionary\n281\n1\n  3\nStandard\n350\n22\n  0\nDICTIONARY\n  5\n11\n330\nA\n100\nAcDbDictionary\n281\n1\n  0\nACDBDICTIONARYWDFLT\n  5\n12\n330\nA\n100\nAcDbDictionary\n281\n1\n  3\nNormal\n350\n13\n100\nAcDbDictionaryWithDefault\n340\n13\n  0\nACDBPLACEHOLDER\n  5\n13\n330\n12\n  0\nDICTIONARY\n  5\n14\n330\nA\n100\nAcDbDictionary\n281\n1\n  0\nDICTIONARY\n  5\n15\n330\nA\n100\nAcDbDictionary\n281\n1\n  0\nDICTIONARY\n  5\n16\n330\nA\n100\nAcDbDictionary\n281\n1\n  0\nLAYOUT\n  5\n1A\n330\nD\n100\nAcDbPlotSettings\n  1\n\n  4\nA3\n  6\n\n 40\n7.5\n 41\n20.0\n 42\n7.5\n 43\n20.0\n 44\n420.0\n 45\n297.0\n 46\n0.0\n 47\n0.0\n 48\n0.0\n 49\n0.0\n140\n0.0\n141\n0.0\n142\n1.0\n143\n1.0\n 70\n1024\n 72\n1\n 73\n0\n 74\n5\n  7\n\n 75\n16\n 76\n0\n 77\n2\n 78\n300\n147\n1.0\n148\n0.0\n149\n0.0\n100\nAcDbLayout\n  1\nModel\n 70\n1\n 71\n0\n 10\n0.0\n 20\n0.0\n 11\n420.0\n 21\n297.0\n 12\n0.0\n 22\n0.0\n 32\n0.0\n 14\n1e+20\n 24\n1e+20\n 34\n1e+20\n 15\n-1e+20\n 25\n-1e+20\n 35\n-1e+20\n146\n0.0\n 13\n0.0\n 23\n0.0\n 33\n0.0\n 16\n1.0\n 26\n0.0\n 36\n0.0\n 17\n0.0\n 27\n1.0\n 37\n0.0\n 76\n1\n330\n17\n  0\nLAYOUT\n  5\n1E\n330\nD\n100\nAcDbPlotSettings\n  1\n\n  4\nA3\n  6\n\n 40\n7.5\n 41\n20.0\n 42\n7.5\n 43\n20.0\n 44\n420.0\n 45\n297.0\n 46\n0.0\n 47\n0.0\n 48\n0.0\n 49\n0.0\n140\n0.0\n141\n0.0\n142\n1.0\n143\n1.0\n 70\n0\n 72\n1\n 73\n0\n 74\n5\n  7\n\n 75\n16\n 76\n0\n 77\n2\n 78\n300\n147\n1.0\n148\n0.0\n149\n0.0\n100\nAcDbLayout\n  1\nLayout1\n 70\n1\n 71\n1\n 10\n0.0\n 20\n0.0\n 11\n420.0\n 21\n297.0\n 12\n0.0\n 22\n0.0\n 32\n0.0\n 14\n1e+20\n 24\n1e+20\n 34\n1e+20\n 15\n-1e+20\n 25\n-1e+20\n 35\n-1e+20\n146\n0.0\n 13\n0.0\n 23\n0.0\n 33\n0.0\n 16\n1.0\n 26\n0.0\n 36\n0.0\n 17\n0.0\n 27\n1.0\n 37\n0.0\n 76\n1\n330\n1B\n  0\nMATERIAL\n  5\n1F\n102\n{ACAD_REACTORS\n330\nE\n102\n}\n330\nE\n100\nAcDbMaterial\n  1\nByBlock\n  2\n\n 70\n0\n 40\n1.0\n 71\n1\n 41\n1.0\n 91\n-1023410177\n 42\n1.0\n 72\n1\n  3\n\n 73\n1\n 74\n1\n 75\n1\n 44\n0.5\n 73\n0\n 45\n1.0\n 46\n1.0\n 77\n1\n  4\n\n 78\n1\n 79\n1\n170\n1\n 48\n1.0\n171\n1\n  6\n\n172\n1\n173\n1\n174\n1\n140\n1.0\n141\n1.0\n175\n1\n  7\n\n176\n1\n177\n1\n178\n1\n143\n1.0\n179\n1\n  8\n\n270\n1\n271\n1\n272\n1\n145\n1.0\n146\n1.0\n273\n1\n  9\n\n274\n1\n275\n1\n276\n1\n 42\n1.0\n 72\n1\n  3\n\n 73\n1\n 74\n1\n 75\n1\n 94\n63\n  0\nMATERIAL\n  5\n20\n102\n{ACAD_REACTORS\n330\nE\n102\n}\n330\nE\n100\nAcDbMaterial\n  1\nByLayer\n  2\n\n 70\n0\n 40\n1.0\n 71\n1\n 41\n1.0\n 91\n-1023410177\n 42\n1.0\n 72\n1\n  3\n\n 73\n1\n 74\n1\n 75\n1\n 44\n0.5\n 73\n0\n 45\n1.0\n 46\n1.0\n 77\n1\n  4\n\n 78\n1\n 79\n1\n170\n1\n 48\n1.0\n171\n1\n  6\n\n172\n1\n173\n1\n174\n1\n140\n1.0\n141\n1.0\n175\n1\n  7\n\n176\n1\n177\n1\n178\n1\n143\n1.0\n179\n1\n  8\n\n270\n1\n271\n1\n272\n1\n145\n1.0\n146\n1.0\n273\n1\n  9\n\n274\n1\n275\n1\n276\n1\n 42\n1.0\n 72\n1\n  3\n\n 73\n1\n 74\n1\n 75\n1\n 94\n63\n  0\nMATERIAL\n  5\n21\n102\n{ACAD_REACTORS\n330\nE\n102\n}\n330\nE\n100\nAcDbMaterial\n  1\nGlobal\n  2\n\n 70\n0\n 40\n1.0\n 71\n1\n 41\n1.0\n 91\n-1023410177\n 42\n1.0\n 72\n1\n  3\n\n 73\n1\n 74\n1\n 75\n1\n 44\n0.5\n 73\n0\n 45\n1.0\n 46\n1.0\n 77\n1\n  4\n\n 78\n1\n 79\n1\n170\n1\n 48\n1.0\n171\n1\n  6\n\n172\n1\n173\n1\n174\n1\n140\n1.0\n141\n1.0\n175\n1\n  7\n\n176\n1\n177\n1\n178\n1\n143\n1.0\n179\n1\n  8\n\n270\n1\n271\n1\n272\n1\n145\n1.0\n146\n1.0\n273\n1\n  9\n\n274\n1\n275\n1\n276\n1\n 42\n1.0\n 72\n1\n  3\n\n 73\n1\n 74\n1\n 75\n1\n 94\n63\n  0\nMLINESTYLE\n  5\n22\n102\n{ACAD_REACTORS\n330\n10\n102\n}\n330\n10\n100\nAcDbMlineStyle\n  2\nStandard\n 70\n0\n  3\n\n 62\n256\n 51\n90.0\n 52\n90.0\n 71\n2\n 49\n0.5\n 62\n256\n  6\nBYLAYER\n 49\n-0.5\n 62\n256\n  6\nBYLAYER\n  0\nMLEADERSTYLE\n  5\n2C\n102\n{ACAD_REACTORS\n330\nF\n102\n}\n330\nF\n100\nAcDbMLeaderStyle\n179\n2\n170\n2\n171\n1\n172\n0\n 90\n2\n 40\n0.0\n 41\n0.0\n173\n1\n 91\n-1056964608\n 92\n-2\n290\n1\n 42\n2.0\n291\n1\n 43\n8.0\n  3\nStandard\n 44\n4.0\n300\n\n342\n29\n174\n1\n175\n1\n176\n0\n178\n1\n 93\n-1056964608\n 45\n4.0\n292\n0\n297\n0\n 46\n4.0\n 94\n-1056964608\n 47\n1.0\n 49\n1.0\n140\n1.0\n294\n1\n141\n0.0\n177\n0\n142\n1.0\n295\n0\n296\n0\n143\n3.75\n271\n0\n272\n9\n273\n9\n  0\nDICTIONARY\n  5\n2D\n330\nA\n100\nAcDbDictionary\n280\n1\n281\n1\n  3\nCREATED_BY_EZDXF\n350\n2E\n  3\nWRITTEN_BY_EZDXF\n350\n35\n  0\nDICTIONARYVAR\n  5\n2E\n330\n2D\n100\nDictionaryVariables\n280\n0\n  1\n1.4.5 @ 2026-12-29T03:46:01.112415+00:00\n  0\nDICTIONARYVAR\n  5\n35\n330\n2D\n100\nDictionaryVariables\n280\n0\n  1\n1.4.5 @ 2026-12-29T03:46:01.113289+00:00\n  0\nENDSEC\n  0\nEOF\n"}</script>
+
+<script>
+(function(){
+'use strict';
+
+/* ============================================================
+   상수
+   ============================================================ */
+const SPECS = [
+  { name:'SHD10', unit:0.56,  unitStr:'0.56'  },
+  { name:'SHD13', unit:0.995, unitStr:'0.995' },
+  { name:'UHD16', unit:1.56,  unitStr:'1.56'  },
+  { name:'UHD19', unit:2.25,  unitStr:'2.25'  },
+  { name:'UHD22', unit:3.04,  unitStr:'3.04'  },
+  { name:'UHD25', unit:3.98,  unitStr:'3.98'  }
+];
+const SPEC_NAMES = SPECS.map(s => s.name);
+const SPEC_INDEX = {}; SPEC_NAMES.forEach((n,i)=> SPEC_INDEX[n]=i);
+
+// 표 양식(표양식.dxf) 치수 (mm)
+const COLS = [150.24, 225.36, 225.36, 262.92, 262.91, 262.92, 262.92, 262.92, 262.92];
+const X = [0];
+COLS.forEach(w => X.push(Math.round((X[X.length-1] + w) * 100) / 100));   // X[0]..X[9], X[9]=2178.47
+const ROW_H = 150.24;
+const TH = 57.142854;        // 문자 높이 (양식과 동일)
+const TH_STRUCT = 60;        // 구조기호 글자 높이
+const TH_NOTE = 54.931131;   // 규격 메모 글자 높이
+const FORM_W = 1201.91;      // 우측 '형태(mm)' 칸 너비
+const FORM_MID = 608.36;     // 형태 칸 가운데 세로선 위치
+const NOTE_RIGHT_OFFSET = 259.48; // 규격 메모가 오른쪽 테두리에서 떨어진 거리
+const EA_RIGHT_OFFSET = 88.48;    // EA 글자가 칸 오른쪽 테두리에서 떨어진 거리
+
+/* 샘플: 보강근.dxf (레이어 '0. 보강근', LINE 37개, 각 540mm) */
+const SAMPLE_LINES = [
+  [1151278.03,1195685.50,1151818.03,1195685.50],
+  [1151278.03,1195785.50,1151818.03,1195785.50],
+  [1151278.03,1195885.50,1151818.03,1195885.50],
+  [1151278.03,1195985.50,1151818.03,1195985.50],
+  [1151278.03,1196085.50,1151818.03,1196085.50],
+  [1151785.53,1195670.50,1152325.53,1195670.50],
+  [1151785.53,1195770.50,1152325.53,1195770.50],
+  [1151785.53,1195870.50,1152325.53,1195870.50],
+  [1151785.53,1195970.50,1152325.53,1195970.50],
+  [1151785.53,1196070.50,1152325.53,1196070.50],
+  [1151785.53,1196385.50,1152325.53,1196385.50],
+  [1151785.53,1196485.50,1152325.53,1196485.50],
+  [1151785.53,1196585.50,1152325.53,1196585.50],
+  [1151785.53,1196685.50,1152325.53,1196685.50],
+  [1151785.53,1196785.50,1152325.53,1196785.50],
+  [1151785.53,1196885.50,1152325.53,1196885.50],
+  [1151785.53,1196935.50,1152325.53,1196935.50],
+  [1152443.00,1196385.50,1152983.00,1196385.50],
+  [1152443.00,1196485.50,1152983.00,1196485.50],
+  [1152443.00,1196585.50,1152983.00,1196585.50],
+  [1153168.00,1196385.50,1153708.00,1196385.50],
+  [1153168.00,1196485.50,1153708.00,1196485.50],
+  [1153168.00,1196585.50,1153708.00,1196585.50],
+  [1153168.00,1196685.50,1153708.00,1196685.50],
+  [1153168.00,1196785.50,1153708.00,1196785.50],
+  [1151703.03,1196490.67,1151703.03,1195950.67],
+  [1151803.03,1196490.67,1151803.03,1195950.67],
+  [1151903.03,1196490.67,1151903.03,1195950.67],
+  [1152240.53,1196490.67,1152240.53,1195950.67],
+  [1152340.53,1196490.67,1152340.53,1195950.67],
+  [1152440.53,1196490.67,1152440.53,1195950.67],
+  [1152540.53,1196490.67,1152540.53,1195950.67],
+  [1152878.00,1196490.67,1152878.00,1195950.67],
+  [1152978.00,1196490.67,1152978.00,1195950.67],
+  [1153078.00,1196490.67,1153078.00,1195950.67],
+  [1153178.00,1196490.67,1153178.00,1195950.67],
+  [1153278.00,1196490.67,1153278.00,1195950.67]
+];
+
+/* ============================================================
+   상태
+   ============================================================ */
+const settings = {
+  struct: 'PS1',
+  note: '(3025x150)',
+  round: 1,
+  rowsMode: 'auto',
+  includeForm: false
+};
+
+const state = {
+  fileName: '',
+  entities: [],        // {type, layer, length}
+  typeCounts: {LINE:0, LWPOLYLINE:0, POLYLINE:0, ARC:0},
+  layerMap: new Map()  // layer -> {name, count, total, min, max, include, spec}
+};
+
+/* ============================================================
+   작은 도우미들
+   ============================================================ */
+const $ = id => document.getElementById(id);
+const fmt3 = x => (Math.round((x + (x>=0?1:-1)*1e-9) * 1000) / 1000).toFixed(3);
+const round3 = x => Math.round((x + (x>=0?1:-1)*1e-9) * 1000) / 1000;
+const numStr = x => String(Math.round(x * 1000) / 1000);
+const pad3 = code => String(code).padStart(3, ' ');
+
+function storeGet(k, fallback){
+  try { const v = localStorage.getItem('rebar.' + k); return v === null ? fallback : v; } catch(e){ return fallback; }
+}
+function storeSet(k, v){
+  try { localStorage.setItem('rebar.' + k, v); } catch(e){}
+}
+
+/* ============================================================
+   DXF 읽기
+   ============================================================ */
+function decodeDxfBuffer(buffer){
+  const bytes = new Uint8Array(buffer);
+  if (bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) {
+    return new TextDecoder('utf-8').decode(bytes.subarray(3));
+  }
+  if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
+    return new TextDecoder('utf-16le').decode(bytes.subarray(2));
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal:true }).decode(bytes);
+  } catch(e) {
+    try { return new TextDecoder('euc-kr').decode(bytes); }
+    catch(e2) { return new TextDecoder('utf-8').decode(bytes); }
+  }
+}
+
+function parsePairs(text){
+  const lines = text.split(/\r\n|\r|\n/);
+  const pairs = [];
+  let i = 0;
+  while (i + 1 < lines.length) {
+    const c = parseInt(lines[i].trim(), 10);
+    if (Number.isNaN(c)) { i += 1; continue; }
+    pairs.push([c, lines[i + 1]]);
+    i += 2;
+  }
+  return pairs;
+}
+
+function extractEntityRecords(pairs){
+  // ENTITIES 섹션만 뽑아 0-그룹 레코드 배열로
+  const out = [];
+  let inEnt = false, cur = null;
+  for (let i = 0; i < pairs.length; i++) {
+    const c = pairs[i][0], v = pairs[i][1].trim();
+    if (c === 0 && v === 'SECTION') {
+      if (i + 1 < pairs.length && pairs[i+1][1].trim() === 'ENTITIES') { inEnt = true; i++; }
+      continue;
+    }
+    if (c === 0 && v === 'ENDSEC') {
+      if (inEnt) { if (cur) out.push(cur); cur = null; }
+      inEnt = false;
+      continue;
+    }
+    if (!inEnt) continue;
+    if (c === 0) {
+      if (cur) out.push(cur);
+      cur = { type:v, tags:[] };
+    } else if (cur) {
+      cur.tags.push([c, v]);
+    }
+  }
+  return out;
+}
+
+function tagRaw(rec, code){
+  for (let i = 0; i < rec.tags.length; i++) if (rec.tags[i][0] === code) return rec.tags[i][1];
+  return undefined;
+}
+function tagNum(rec, code, def){
+  const v = tagRaw(rec, code);
+  if (v === undefined) return def;
+  const n = parseFloat(v);
+  return Number.isFinite(n) ? n : def;
+}
+function layerOf(rec){
+  const v = tagRaw(rec, 8);
+  return v === undefined ? '0' : v.trim();
+}
+function isPaperSpace(rec){
+  const v = tagRaw(rec, 67);
+  return v !== undefined && parseInt(v.trim(), 10) === 1;
+}
+
+function polyLen(verts, closed){
+  const n = verts.length;
+  if (n < 2) return 0;
+  let total = 0;
+  const segs = closed ? n : n - 1;
+  for (let i = 0; i < segs; i++) {
+    const a = verts[i], b = verts[(i + 1) % n];
+    const chord = Math.hypot(b.x - a.x, b.y - a.y);
+    if (!chord) continue;
+    const bulge = a.b || 0;
+    if (Math.abs(bulge) < 1e-12) { total += chord; continue; }
+    const theta = 4 * Math.atan(bulge);
+    const s = Math.sin(theta / 2);
+    total += Math.abs(s) < 1e-12 ? chord : chord * (theta / 2) / s;
+  }
+  return total;
+}
+
+function lwpolyVertices(rec){
+  const verts = []; let cur = null;
+  for (const [c, v] of rec.tags) {
+    if (c === 10) { cur = { x: parseFloat(v) || 0, y: 0, b: 0 }; verts.push(cur); }
+    else if (c === 20) { if (cur) cur.y = parseFloat(v) || 0; }
+    else if (c === 42) { if (cur) cur.b = parseFloat(v) || 0; }
+  }
+  return verts;
+}
+
+function arcLength(rec){
+  const r = tagNum(rec, 40, 0);
+  const a1 = tagNum(rec, 50, 0), a2 = tagNum(rec, 51, 0);
+  let span = ((a2 - a1) % 360 + 360) % 360;
+  if (span < 1e-9) span = 360;
+  return r * span * Math.PI / 180;
+}
+
+function collectEntities(records){
+  const entities = [];
+  const counts = { LINE:0, LWPOLYLINE:0, POLYLINE:0, ARC:0 };
+  let i = 0;
+  while (i < records.length) {
+    const rec = records[i];
+    const t = rec.type;
+    if (t === 'LINE') {
+      if (!isPaperSpace(rec)) {
+        const len = Math.hypot(tagNum(rec,11,0) - tagNum(rec,10,0), tagNum(rec,21,0) - tagNum(rec,20,0));
+        if (len > 1e-9) { entities.push({ type:t, layer:layerOf(rec), length:len }); counts.LINE++; }
+      }
+      i++;
+    } else if (t === 'LWPOLYLINE') {
+      if (!isPaperSpace(rec)) {
+        const closed = (parseInt((tagRaw(rec,70) || '0').trim(), 10) & 1) === 1;
+        const len = polyLen(lwpolyVertices(rec), closed);
+        if (len > 1e-9) { entities.push({ type:t, layer:layerOf(rec), length:len }); counts.LWPOLYLINE++; }
+      }
+      i++;
+    } else if (t === 'POLYLINE') {
+      const closed = (parseInt((tagRaw(rec,70) || '0').trim(), 10) & 1) === 1;
+      const verts = [];
+      let j = i + 1;
+      while (j < records.length && records[j].type === 'VERTEX') {
+        const v = records[j];
+        verts.push({ x:tagNum(v,10,0), y:tagNum(v,20,0), b:tagNum(v,42,0) });
+        j++;
+      }
+      if (j < records.length && records[j].type === 'SEQEND') j++;
+      if (!isPaperSpace(rec) && verts.length > 1) {
+        const len = polyLen(verts, closed);
+        if (len > 1e-9) { entities.push({ type:t, layer:layerOf(rec), length:len }); counts.POLYLINE++; }
+      }
+      i = j;
+    } else if (t === 'ARC') {
+      if (!isPaperSpace(rec)) {
+        const len = arcLength(rec);
+        if (len > 1e-9) { entities.push({ type:t, layer:layerOf(rec), length:len }); counts.ARC++; }
+      }
+      i++;
+    } else {
+      i++;
+    }
+  }
+  return { entities, counts };
+}
+
+/* ============================================================
+   레이어 → 규격 자동 매칭
+   ============================================================ */
+function autoSpec(name){
+  const up = name.trim().toUpperCase();
+  // 1) 규격 이름이 그대로 들어 있으면 그것
+  for (const s of SPEC_NAMES) if (up.includes(s)) return s;
+  // 2) 숫자 10/13/16/19/22/25 (다른 숫자에 붙어 있지 않은 것)
+  const m = up.match(/(?:^|[^0-9])(10|13|16|19|22|25)(?![0-9])/);
+  if (m) {
+    const d = parseInt(m[1], 10);
+    return (d <= 13 ? 'SHD' : 'UHD') + d;
+  }
+  return 'SHD13';
+}
+
+/* ============================================================
+   파일 불러오기
+   ============================================================ */
+function showMsg(text, kind){
+  const el = $('fileMsg');
+  el.hidden = false;
+  el.className = 'msg' + (kind ? ' ' + kind : '');
+  el.innerHTML = text;
+}
+
+function loadDxfText(text, displayName){
+  let pairs;
+  try { pairs = parsePairs(text); } catch(e){ showMsg('DXF를 읽는 중 문제가 생겼습니다.', 'error'); return; }
+  const records = extractEntityRecords(pairs);
+  if (!records.length) {
+    showMsg('이 파일에서 ENTITIES(도면 요소) 부분을 찾지 못했습니다. DXF 파일인지 확인해 주세요.', 'error');
+    return;
+  }
+  const { entities, counts } = collectEntities(records);
+  if (!entities.length) {
+    showMsg('도면에서 길이를 잴 수 있는 선(LINE)·폴리라인(LWPOLYLINE/POLYLINE)·호(ARC)를 찾지 못했습니다.', 'error');
+    return;
+  }
+
+  // 레이어 집계
+  const layerMap = new Map();
+  for (const e of entities) {
+    let L = layerMap.get(e.layer);
+    if (!L) { L = { name:e.layer, count:0, total:0, min:Infinity, max:-Infinity, include:true, spec:autoSpec(e.layer) }; layerMap.set(e.layer, L); }
+    L.count++; L.total += e.length;
+    if (e.length < L.min) L.min = e.length;
+    if (e.length > L.max) L.max = e.length;
+  }
+  layerMap.forEach(L => {
+    if (/^defpoints$/i.test(L.name.trim())) L.include = false;
+  });
+
+  state.fileName = displayName || '';
+  state.entities = entities;
+  state.typeCounts = counts;
+  state.layerMap = layerMap;
+
+  const parts = [];
+  ['LINE','LWPOLYLINE','POLYLINE','ARC'].forEach(k => { if (counts[k]) parts.push(k + ' ' + counts[k] + '개'); });
+  showMsg('<b>' + escapeHtml(displayName || 'DXF') + '</b> · ' + parts.join(' · ') + ' · 레이어 ' + layerMap.size + '개', 'ok');
+
+  renderLayerList();
+  renderPreview();
+}
+
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function handleFile(file){
+  if (!file) return;
+  if (!/\.dxf$/i.test(file.name) && file.type !== 'application/dxf') {
+    showMsg('DXF 파일(.dxf)을 골라 주세요.', 'error');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const text = decodeDxfBuffer(reader.result);
+      loadDxfText(text, file.name);
+    } catch(err) {
+      showMsg('파일을 읽지 못했습니다: ' + escapeHtml(err && err.message || err), 'error');
+    }
+  };
+  reader.onerror = () => showMsg('파일을 읽지 못했습니다.', 'error');
+  reader.readAsArrayBuffer(file);
+}
+
+/* ============================================================
+   레이어 목록 UI
+   ============================================================ */
+function renderLayerList(){
+  const list = $('layerList');
+  list.innerHTML = '';
+  const layers = [...state.layerMap.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+
+  for (const L of layers) {
+    const row = document.createElement('div');
+    row.className = 'layer-row' + (L.include ? '' : ' off');
+    row.dataset.layer = L.name;
+
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.className = 'cb'; cb.checked = L.include;
+    cb.setAttribute('aria-label', L.name + ' 포함');
+    const tap = document.createElement('label');
+    tap.className = 'tap-area';
+    tap.appendChild(cb);
+
+    const mid = document.createElement('div');
+    mid.className = 'lmid';
+    const nm = document.createElement('span'); nm.className = 'lname'; nm.textContent = L.name; nm.title = L.name;
+    const meta = document.createElement('span'); meta.className = 'lmeta';
+    const minS = numStr(L.min), maxS = numStr(L.max);
+    meta.textContent = L.count + '개 · 총 ' + Math.round(L.total).toLocaleString('ko-KR') + 'mm' + (minS === maxS ? ' · ' + minS + 'mm' : ' · ' + minS + '~' + maxS + 'mm');
+    mid.appendChild(nm); mid.appendChild(meta);
+
+    const sel = document.createElement('select');
+    sel.setAttribute('aria-label', L.name + ' 규격');
+    for (const s of SPEC_NAMES) {
+      const o = document.createElement('option');
+      o.value = s; o.textContent = s;
+      if (s === L.spec) o.selected = true;
+      sel.appendChild(o);
+    }
+
+    cb.addEventListener('change', () => {
+      L.include = cb.checked;
+      row.classList.toggle('off', !L.include);
+      renderPreview();
+    });
+    sel.addEventListener('change', () => { L.spec = sel.value; renderPreview(); });
+
+    row.appendChild(tap); row.appendChild(mid); row.appendChild(sel);
+    list.appendChild(row);
+  }
+  $('card-layers').hidden = false;
+}
+
+/* ============================================================
+   계산
+   ============================================================ */
+function computeModel(){
+  const unit = settings.round;
+  const counts = new Map();
+  for (const e of state.entities) {
+    const L = state.layerMap.get(e.layer);
+    if (!L || !L.include) continue;
+    const len = Math.max(0, Math.round(e.length / unit) * unit);
+    if (len <= 0) continue;
+    const key = L.spec + '|' + len;
+    let g = counts.get(key);
+    if (!g) { g = { spec:L.spec, len:len, count:0 }; counts.set(key, g); }
+    g.count++;
+  }
+  const rows = [...counts.values()].sort((a, b) =>
+    (SPEC_INDEX[a.spec] - SPEC_INDEX[b.spec]) || (a.len - b.len));
+  rows.forEach((r, i) => { r.no = i + 1; r.sub = r.len * r.count / 1000; });
+
+  const totals = SPECS.map(s => ({ name:s.name, unit:s.unit, unitStr:s.unitStr, mm:0 }));
+  for (const r of rows) totals[SPEC_INDEX[r.spec]].mm += r.len * r.count;
+  let totalWeight = 0, totalMm = 0, totalQty = 0;
+  for (const t of totals) {
+    t.m = t.mm / 1000;
+    t.weight = t.m * t.unit;
+    totalWeight += t.weight; totalMm += t.mm;
+  }
+  for (const r of rows) totalQty += r.count;
+  return { rows, totals, totalWeight, totalQty, totalMm };
+}
+
+function dataRowCount(nData){
+  if (settings.rowsMode === 'fixed') return Math.max(34, nData);
+  if (settings.rowsMode === 'exact') return Math.max(1, nData);
+  return Math.max(10, nData + 2);
+}
+
+/* ============================================================
+   미리보기 표
+   ============================================================ */
+function renderPreview(){
+  const hasData = state.entities.length > 0;
+  $('emptyMsg').hidden = hasData;
+  $('previewBody').hidden = !hasData;
+  if (!hasData) { $('rowInfo').textContent = ''; return; }
+
+  const model = computeModel();
+  const nData = model.rows.length;
+  const N = dataRowCount(nData);
+
+  $('rowInfo').textContent = '데이터 ' + nData + '행 · 빈 줄 ' + (N - nData) + '행 (총 ' + N + '행)';
+
+  const cols = [ // % widths
+    ['6.5%'],['7.5%'],['10%'],['12.5%'],['12.5%'],['12.5%'],['12.5%'],['12.5%'],['12.5%']
+  ];
+  let h = '<colgroup>' + cols.map(c => '<col style="width:' + c[0] + '">').join('') + '</colgroup>';
+
+  // header
+  h += '<thead>';
+  h += '<tr><th colspan="3" class="lbl">구 조 기 호</th>' +
+       '<td colspan="6" class="struct"><div class="inner"><span class="sname">' + escapeHtml(settings.struct || '') + '</span>' +
+       (settings.note ? '<span class="snote">' + escapeHtml(settings.note) + '</span>' : '') + '</div></td></tr>';
+  h += '<tr><th colspan="2" class="lbl">이형 철근</th><th rowspan="2" class="units">UNITS<br>LENGTH<br>(mm)</th>' +
+       '<th colspan="6" class="lbl">SUB TOTAL LENGTH (m)</th></tr>';
+  h += '<tr><th>NO</th><th>수량</th>' + SPEC_NAMES.map(s => '<th>' + s + '</th>').join('') + '</tr>';
+  h += '</thead>';
+
+  // body
+  h += '<tbody>';
+  for (let j = 0; j < N; j++) {
+    const r = model.rows[j];
+    if (r) {
+      const cells = SPEC_NAMES.map(s => (s === r.spec)
+        ? '<td class="has">' + fmt3(r.sub) + '</td>'
+        : '<td></td>').join('');
+      h += '<tr><td>' + r.no + '</td><td>' + r.count + '</td><td>' + r.len + '</td>' + cells + '</tr>';
+    } else {
+      h += '<tr class="pad"><td>&nbsp;</td><td></td><td></td>' + '<td></td>'.repeat(6) + '</tr>';
+    }
+  }
+  h += '</tbody>';
+
+  // footer
+  h += '<tfoot>';
+  h += '<tr><th colspan="3" class="lbl">전체길이(m)</th>' + model.totals.map(t => '<td>' + (t.mm > 0 ? fmt3(t.m) : '') + '</td>').join('') + '</tr>';
+  h += '<tr><th colspan="3" class="lbl">단위중량(kg/m)</th>' + model.totals.map(t => '<td>' + t.unitStr + '</td>').join('') + '</tr>';
+  h += '<tr><th colspan="3" class="lbl">총중량(kg)</th>' + model.totals.map(t => '<td>' + (t.weight > 0 ? fmt3(t.weight) : '') + '</td>').join('') + '</tr>';
+  h += '</tfoot>';
+
+  $('bomTable').innerHTML = h;
+  $('sumWeight').textContent = fmt3(model.totalWeight);
+  $('sumSub').textContent = model.totalQty.toLocaleString('ko-KR') + '개 · 전체 길이 ' + fmt3(model.totalMm / 1000) + ' m';
+}
+
+/* ============================================================
+   DXF 만들기 (표양식.dxf 그대로)
+   ============================================================ */
+function buildDxf(){
+  const model = computeModel();
+  const nData = model.rows.length;
+  const N = dataRowCount(nData);
+  const form = settings.includeForm;
+  const Wtot = Math.round((X[9] + (form ? FORM_W : 0)) * 100) / 100;
+  const nRows = N + 9;                       // 헤더 3 + 데이터 N + 하단합계 3 + P-PART 3
+  const topY = Math.round(nRows * ROW_H * 100) / 100;
+  const yTop = r => Math.round((topY - r * ROW_H) * 100) / 100;   // 행 경계 (r = 위에서부터)
+  const yC = r => Math.round((topY - (r + 0.5) * ROW_H) * 100) / 100; // 행 가운데
+
+  const colC = i => Math.round((X[i] + X[i+1]) / 2 * 100) / 100;  // i = 0..8
+  const labelC = Math.round((X[0] + X[3]) / 2 * 100) / 100;       // 왼쪽 라벨 칸 가운데
+  const structC = Math.round((X[3] + X[9]) / 2 * 100) / 100;      // 구조기호 칸 가운데
+  const subTotalC = Math.round((X[3] + X[9]) / 2 * 100) / 100;    // SUB TOTAL LENGTH 칸 가운데
+  const formC = Math.round((X[9] + Wtot) / 2 * 100) / 100;
+  const formMid = Math.round((X[9] + FORM_MID) * 100) / 100;
+
+  let handle = 0x100;
+  const nextHandle = () => (handle++).toString(16).toUpperCase();
+  const chunks = [];
+  const P = (code, val) => pad3(code) + '\n' + val + '\n';
+
+  function addLine(x1, y1, x2, y2, layer, color){
+    let s = P(0, 'LINE') + P(5, nextHandle()) + P(330, '17') + P(100, 'AcDbEntity') + P(8, layer);
+    if (color !== null && color !== undefined) s += P(62, color);
+    s += P(100, 'AcDbLine');
+    s += P(10, numStr(x1)) + P(20, numStr(y1)) + P(30, '0.0');
+    s += P(11, numStr(x2)) + P(21, numStr(y2)) + P(31, '0.0');
+    chunks.push(s);
+  }
+  function addText(text, x, y, layer, style, height, width, color){
+    text = String(text).replace(/[\r\n]+/g, ' ').slice(0, 120);
+    let s = P(0, 'TEXT') + P(5, nextHandle()) + P(330, '17') + P(100, 'AcDbEntity') + P(8, layer);
+    if (color !== null && color !== undefined) s += P(62, color);
+    s += P(100, 'AcDbText');
+    s += P(10, numStr(x)) + P(20, numStr(y)) + P(30, '0.0');
+    s += P(40, String(height)) + P(1, text) + P(7, style) + P(41, numStr(width));
+    s += P(72, '1') + P(11, numStr(x)) + P(21, numStr(y)) + P(31, '0.0');
+    s += P(100, 'AcDbText') + P(73, '2');
+    chunks.push(s);
+  }
+
+  const L0 = '0', LTEX = '0. TEX', LBOM = 'BOM-REINFORCEMENT';
+  const GRID = 7, ACCENT = 2;
+
+  /* ---------- 가로선 ---------- */
+  addLine(0, yTop(0), Wtot, yTop(0), L0, ACCENT);                    // 맨 위
+  addLine(0, yTop(1), Wtot, yTop(1), L0, GRID);                      // 구조기호 줄 아래
+  addLine(0, yTop(2), X[2], yTop(2), L0, GRID);                      // 이형철근 줄 아래 (왼쪽)
+  addLine(X[3], yTop(2), X[9], yTop(2), L0, GRID);                   // 이형철근 줄 아래 (오른쪽)
+
+  // 머리글과 데이터 줄 구분 (표양식과 같이 굵게 강조)
+  addLine(0, yTop(3), X[9], yTop(3), L0, ACCENT);
+  if (form) addLine(X[9], yTop(3), Wtot, yTop(3), L0, ACCENT);
+
+  // 데이터 줄들
+  for (let j = 0; j < N; j++) {
+    const y = yTop(3 + j + 1);
+    const isLast = (j === N - 1);
+    addLine(0, y, X[9], y, L0, isLast ? ACCENT : GRID);
+    if (form) addLine(X[9], y, Wtot, y, L0, GRID);
+  }
+  // 합계 줄 구분
+  addLine(0, yTop(3 + N + 1), X[9], yTop(3 + N + 1), L0, GRID);
+  if (form) addLine(X[9], yTop(3 + N + 1), Wtot, yTop(3 + N + 1), L0, GRID);
+  addLine(0, yTop(3 + N + 2), X[9], yTop(3 + N + 2), L0, GRID);
+  if (form) addLine(X[9], yTop(3 + N + 2), Wtot, yTop(3 + N + 2), L0, GRID);
+  // P-PART 블록
+  addLine(0, yTop(3 + N + 3), Wtot, yTop(3 + N + 3), L0, GRID);
+  addLine(X[3], yTop(3 + N + 4), Wtot, yTop(3 + N + 4), L0, GRID);
+  addLine(X[3], yTop(3 + N + 5), Wtot, yTop(3 + N + 5), L0, GRID);
+  addLine(0, 0, Wtot, 0, L0, ACCENT);                                 // 맨 아래
+
+  /* ---------- 세로선 ---------- */
+  addLine(X[1], yTop(2), X[1], yTop(3 + N), L0, GRID);
+  addLine(X[2], yTop(1), X[2], yTop(3 + N), L0, GRID);
+  addLine(X[3], yTop(0), X[3], 0, L0, ACCENT);
+  for (let i = 4; i <= 8; i++) addLine(X[i], yTop(2), X[i], yTop(3 + N + 3), L0, GRID);
+  addLine(X[9], form ? yTop(1) : yTop(0), X[9], 0, L0, ACCENT);
+  addLine(X[7], yTop(3 + N + 3), X[7], 0, L0, ACCENT);               // P-PART 블록 안 구분
+  if (form) {
+    addLine(Wtot, yTop(0), Wtot, 0, L0, ACCENT);
+    addLine(formMid, yTop(3), formMid, yTop(3 + N + 3), L0, GRID);
+    addLine(formMid, yTop(3 + N + 3), formMid, 0, L0, ACCENT);
+  }
+
+  /* ---------- 머리글 글자 ---------- */
+  const cHdr = yC(0);
+  addText('구 조 기 호', labelC, yC(0), LTEX, 'hsw', TH, 1, GRID);
+  if (settings.struct) addText(settings.struct, structC, yC(0), LTEX, 'GHS', TH_STRUCT, 0.75, ACCENT);
+  if (settings.note) addText(settings.note, Math.round((Wtot - NOTE_RIGHT_OFFSET) * 100) / 100, yC(0), LTEX, 'GHS', TH_NOTE, 0.75, GRID);
+
+  addText('이형 철근', Math.round((X[0] + X[2]) / 2 * 100) / 100, yC(1), LTEX, 'hsw', TH, 1, GRID);
+  // UNITS / LENGTH / (mm) : 2~3번째 줄 합친 칸 (가운데 = yTop(2))
+  const yUnits = yTop(2);
+  addText('UNITS',  colC(2), Math.round((yUnits + 87.91) * 100) / 100, LTEX, 'GHS', TH, 0.6, GRID);
+  addText('LENGTH', colC(2), yUnits, LTEX, 'GHS', TH, 0.6, GRID);
+  addText('(mm)',   colC(2), Math.round((yUnits - 87.92) * 100) / 100, LTEX, 'GHS', TH, 0.6, GRID);
+  addText('SUB TOTAL LENGTH (m)', subTotalC, yC(1), LTEX, 'GHS', TH, 0.75, GRID);
+  if (form) {
+    addText('형  태', formC, Math.round((yUnits + 41.61) * 100) / 100, LTEX, 'GHS', TH, 0.75, GRID);
+    addText('(mm)', formC, Math.round((yUnits - 46.30) * 100) / 100, LTEX, 'GHS', TH, 0.75, GRID);
+  }
+  addText('NO', colC(0), yC(2), LTEX, 'GHS', TH, 0.75, GRID);
+  addText('수량', colC(1), yC(2), LTEX, 'hsw', TH, 1, GRID);
+  SPEC_NAMES.forEach((s, i) => addText(s, colC(3 + i), yC(2), LBOM, 'GHS', TH, 0.65, null));
+
+  /* ---------- 데이터 줄 ---------- */
+  for (let j = 0; j < N; j++) {
+    const r = model.rows[j];
+    if (!r) continue;
+    const y = yC(3 + j);
+    addText(String(r.no), colC(0), y, LBOM, 'GHS', TH, 0.65, null);
+    addText(String(r.count), colC(1), y, LBOM, 'GHS', TH, 0.65, null);
+    addText(String(r.len), colC(2), y, LBOM, 'GHS', TH, 0.65, null);
+    addText(fmt3(r.sub), colC(3 + SPEC_INDEX[r.spec]), y, LBOM, 'GHS', TH, 0.65, null);
+  }
+
+  /* ---------- 합계 줄 ---------- */
+  const f1 = 3 + N, f2 = 3 + N + 1, f3 = 3 + N + 2;
+  addText('전체길이(m)', labelC, yC(f1), LTEX, 'hsw', TH, 1, GRID);
+  addText('단위중량(kg/m)', labelC, yC(f2), LTEX, 'hsw', TH, 1, GRID);
+  addText('총중량(kg)', labelC, yC(f3), LTEX, 'hsw', TH, 1, GRID);
+  model.totals.forEach((t, i) => {
+    if (t.mm > 0) addText(fmt3(t.m), colC(3 + i), yC(f1), LBOM, 'GHS', TH, 0.65, null);
+    addText(t.unitStr, colC(3 + i), yC(f2), LBOM, 'GHS', TH, 0.65, null);
+    if (t.weight > 0) addText(fmt3(t.weight), colC(3 + i), yC(f3), LBOM, 'GHS', TH, 0.65, null);
+  });
+
+  /* ---------- P-PART 블록 ---------- */
+  const bTop = 3 + N + 3;                      // P-PART 블록 첫 줄
+  addText('P-PART', labelC, Math.round((yTop(bTop) + 0) / 2 * 100) / 100, LTEX, 'GHS', TH, 0.75, GRID);
+  for (let k = 0; k < 3; k++) {
+    const y = yC(bTop + k);
+    addText('EA', Math.round((X[9] - EA_RIGHT_OFFSET) * 100) / 100, y, LTEX, 'GHS', TH, 0.75, GRID);
+    if (form) addText('EA', Math.round((Wtot - EA_RIGHT_OFFSET) * 100) / 100, y, LTEX, 'GHS', TH, 0.75, GRID);
+  }
+
+  /* ---------- 조립 ---------- */
+  const bp = JSON.parse($('dxf-bp').textContent);
+  const seed = handle.toString(16).toUpperCase();
+  let out = bp.head
+    .replace('__HANDSEED__', seed)
+    .replace('__MINX__', '0.0')
+    .replace('__MINY__', '0.0')
+    .replace('__MAXX__', numStr(Wtot))
+    .replace('__MAXY__', numStr(topY));
+  out += chunks.join('');
+  out += bp.tail;
+  return out;
+}
+
+/* ============================================================
+   CSV 만들기
+   ============================================================ */
+function csvCell(v){
+  const s = String(v == null ? '' : v);
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function buildCsv(){
+  const model = computeModel();
+  const lines = [];
+  lines.push(['구조기호', settings.struct].map(csvCell).join(','));
+  lines.push(['규격메모', settings.note].map(csvCell).join(','));
+  lines.push('');
+  lines.push(['NO','규격','수량','LENGTH(mm)','SUB TOTAL LENGTH(m)'].map(csvCell).join(','));
+  for (const r of model.rows) {
+    lines.push([r.no, r.spec, r.count, r.len, fmt3(r.sub)].map(csvCell).join(','));
+  }
+  lines.push('');
+  lines.push(['규격','전체길이(m)','단위중량(kg/m)','총중량(kg)'].map(csvCell).join(','));
+  for (const t of model.totals) {
+    lines.push([t.name, fmt3(t.m), t.unitStr, fmt3(t.weight)].map(csvCell).join(','));
+  }
+  lines.push(['합계', '', '', fmt3(model.totalWeight)].map(csvCell).join(','));
+  return '\uFEFF' + lines.join('\r\n') + '\r\n';
+}
+
+/* ============================================================
+   다운로드
+   ============================================================ */
+function todayStamp(){
+  const d = new Date();
+  return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+}
+function safeName(s){ return String(s || '').trim().replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, '_') || '철근길이표'; }
+
+function downloadBlob(filename, blob){
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 2000);
+}
+
+/* ============================================================
+   샘플 DXF 만들기
+   ============================================================ */
+function buildSampleDxf(){
+  const L = [];
+  const add = (code, val) => { L.push(pad3(code)); L.push(String(val)); };
+  add(0,'SECTION'); add(2,'HEADER'); add(9,'$ACADVER'); add(1,'AC1015'); add(9,'$INSUNITS'); add(70, 4); add(0,'ENDSEC');
+  add(0,'SECTION'); add(2,'TABLES'); add(0,'TABLE'); add(2,'LAYER');
+  add(0,'LAYER'); add(2,'0'); add(70,0); add(62,7); add(6,'Continuous');
+  add(0,'LAYER'); add(2,'0. 보강근'); add(70,0); add(62,4); add(6,'Continuous');
+  add(0,'ENDTAB'); add(0,'ENDSEC');
+  add(0,'SECTION'); add(2,'ENTITIES');
+  for (const [x1,y1,x2,y2] of SAMPLE_LINES) {
+    add(0,'LINE'); add(8,'0. 보강근');
+    add(10, x1.toFixed(2)); add(20, y1.toFixed(2)); add(30,'0.0');
+    add(11, x2.toFixed(2)); add(21, y2.toFixed(2)); add(31,'0.0');
+  }
+  add(0,'ENDSEC'); add(0,'EOF');
+  return L.join('\n');
+}
+
+/* ============================================================
+   이벤트 연결
+   ============================================================ */
+const drop = $('drop');
+const fileInput = $('fileInput');
+drop.addEventListener('click', () => fileInput.click());
+drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } });
+fileInput.addEventListener('change', () => { handleFile(fileInput.files && fileInput.files[0]); fileInput.value = ''; });
+
+['dragenter','dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); drop.classList.add('over'); }));
+['dragleave','dragend'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => {
+  e.preventDefault(); e.stopPropagation(); drop.classList.remove('over');
+  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  handleFile(f);
+});
+// 페이지 밖으로 끌어다 놓았을 때 브라우저가 파일을 여는 것 막기
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => e.preventDefault());
+
+$('btnSample').addEventListener('click', () => {
+  loadDxfText(buildSampleDxf(), '보강근.dxf (샘플 540mm×37개)');
+});
+
+$('btnAll').addEventListener('click', () => { state.layerMap.forEach(L => L.include = true); renderLayerList(); renderPreview(); });
+$('btnNone').addEventListener('click', () => { state.layerMap.forEach(L => L.include = false); renderLayerList(); renderPreview(); });
+
+$('inStruct').addEventListener('input', () => { settings.struct = $('inStruct').value; storeSet('struct', settings.struct); renderPreview(); });
+$('inNote').addEventListener('input', () => { settings.note = $('inNote').value; storeSet('note', settings.note); renderPreview(); });
+$('inRound').addEventListener('change', () => { settings.round = parseInt($('inRound').value, 10) || 1; storeSet('round', String(settings.round)); renderPreview(); });
+$('inRows').addEventListener('change', () => { settings.rowsMode = $('inRows').value; storeSet('rowsMode', settings.rowsMode); renderPreview(); });
+$('inForm').addEventListener('change', () => { settings.includeForm = $('inForm').checked; storeSet('includeForm', settings.includeForm ? '1' : '0'); });
+
+$('btnDxf').addEventListener('click', () => {
+  const dxf = buildDxf();
+  const name = '철근길이표_' + safeName(settings.struct) + '_' + todayStamp() + '.dxf';
+  downloadBlob(name, new Blob([dxf], { type:'application/dxf' }));
+});
+$('btnCsv').addEventListener('click', () => {
+  const csv = buildCsv();
+  const name = '철근길이표_' + safeName(settings.struct) + '_' + todayStamp() + '.csv';
+  downloadBlob(name, new Blob([csv], { type:'text/csv;charset=utf-8' }));
+});
+
+/* ============================================================
+   처음 화면
+   ============================================================ */
+function initSettings(){
+  settings.struct = storeGet('struct', settings.struct);
+  settings.note = storeGet('note', settings.note);
+  const r = parseInt(storeGet('round', '1'), 10);
+  settings.round = [1,5,10].includes(r) ? r : 1;
+  const rm = storeGet('rowsMode', 'auto');
+  settings.rowsMode = ['auto','fixed','exact'].includes(rm) ? rm : 'auto';
+  settings.includeForm = storeGet('includeForm', '0') === '1';
+
+  $('inStruct').value = settings.struct;
+  $('inNote').value = settings.note;
+  $('inRound').value = String(settings.round);
+  $('inRows').value = settings.rowsMode;
+  $('inForm').checked = settings.includeForm;
+}
+initSettings();
+
+// 테스트용 훅 (검증 스크립트에서만 사용)
+window.__rebar = {
+  getState: () => ({
+    entityCount: state.entities.length,
+    typeCounts: state.typeCounts,
+    layers: [...state.layerMap.values()].map(L => ({ name:L.name, count:L.count, total:L.total, include:L.include, spec:L.spec }))
+  }),
+  computeModel,
+  buildDxf,
+  buildCsv,
+  settings
+};
+
+})();
+</script>
+</body>
+</html>
