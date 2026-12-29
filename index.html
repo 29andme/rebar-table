@@ -101,6 +101,19 @@ h1,h2,p{ margin:0; }
 .layer-row .lmeta{ display:block; font-size:12px; color:var(--quiet); margin-top:1px; }
 .layer-row.off .lname, .layer-row.off .lmeta{ opacity:.45; }
 .layer-row select{ width:96px; }
+.layer-hint{
+  margin:2px 0 6px; padding:10px 12px; border-radius:12px; background:var(--fill);
+  font-size:12.5px; color:var(--quiet); line-height:1.45;
+}
+.layer-hint b{ color:var(--text); font-weight:600; }
+.other-layers{ margin-top:4px; border-top:1px solid var(--line); }
+.layer-toggle{
+  width:100%; min-height:44px; display:flex; align-items:center; justify-content:space-between; gap:8px;
+  border:none; background:none; padding:0 2px; font-size:12.5px; font-weight:500; color:var(--quiet); text-align:left;
+}
+.layer-toggle:active{ transform:scale(.985); }
+.layer-toggle .chev{ display:inline-block; font-size:11px; transition:transform 140ms ease-out; }
+.layer-toggle.open .chev{ transform:rotate(180deg); }
 
 input[type=checkbox].cb{
   appearance:none; -webkit-appearance:none; width:22px; height:22px; flex:none; margin:0;
@@ -287,7 +300,14 @@ table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
             <button class="linkbtn" id="btnNone" type="button">전체 해제</button>
           </div>
         </div>
+        <p class="layer-hint" id="layerHint" hidden>이 도면에는 지정된 철근 레이어(<b>SHD13</b> · <b>UHD16</b> 계열 6종)가 없습니다. 아래 <b>기타 도면 레이어</b>에서 측정할 레이어를 직접 체크해 주세요.</p>
         <div class="layer-list" id="layerList"></div>
+        <div class="other-layers" id="otherLayers" hidden>
+          <button class="layer-toggle" id="btnOtherLayers" type="button" aria-expanded="false" aria-controls="layerListOthers">
+            <span id="otherLayersLabel"></span><span class="chev" aria-hidden="true">▾</span>
+          </button>
+          <div class="layer-list" id="layerListOthers" hidden></div>
+        </div>
       </section>
 
       <section class="card" id="card-settings">
@@ -436,6 +456,22 @@ const SPECS = [
 const SPEC_NAMES = SPECS.map(s => s.name);
 const SPEC_INDEX = {}; SPEC_NAMES.forEach((n,i)=> SPEC_INDEX[n]=i);
 
+// 사용자가 지정한 철근 레이어 6종 — 도면을 올리면 이 레이어만 기본 선택(체크)된다.
+// 레이어 이름은 대문자화 + 공백 제거로 정규화해 비교한다. ("SHD13_ ADDBAR" → "SHD13_ADDBAR")
+const TARGET_REBAR_LAYERS = ['SHD13', 'SHD13_ADDBAR', 'SHD13_갈고리', 'UHD16', 'UHD16_ADDBAR', 'UHD16_갈고리'];
+function normalizeLayerName(name){
+  return String(name == null ? '' : name).toUpperCase().replace(/\s+/g, '');
+}
+function isTargetRebarLayer(name){
+  return TARGET_REBAR_LAYERS.indexOf(normalizeLayerName(name)) >= 0;
+}
+function targetRebarSpec(name){
+  const n = normalizeLayerName(name);
+  if (n === 'SHD13' || n.indexOf('SHD13_') === 0) return 'SHD13';
+  if (n === 'UHD16' || n.indexOf('UHD16_') === 0) return 'UHD16';
+  return null;
+}
+
 // 표 양식(표양식.dxf) 치수 (mm)
 const COLS = [150.24, 225.36, 225.36, 262.92, 262.91, 262.92, 262.92, 262.92, 262.92];
 const X = [0];
@@ -484,7 +520,7 @@ const HOOK_CELL_BOT = 420;   // NO 원 중심 → 칸 아래 끝
 const HOOK_AMT_DEFAULT = 125;
 const HOOK_DIRS = [125, 195];
 
-/* 샘플: 보강근.dxf (레이어 '0. 보강근', LINE 37개, 각 540mm) */
+/* 샘플: 보강근.dxf 양식 (레이어 'SHD13', LINE 37개, 각 540mm) */
 const SAMPLE_LINES = [
   [1151278.03,1195685.50,1151818.03,1195685.50],
   [1151278.03,1195785.50,1151818.03,1195785.50],
@@ -543,7 +579,8 @@ const state = {
   fileName: '',
   entities: [],        // {type, layer, length, segs}
   typeCounts: {LINE:0, LWPOLYLINE:0, POLYLINE:0, ARC:0},
-  layerMap: new Map(), // layer -> {name, count, total, min, max, include, spec}
+  layerMap: new Map(), // layer -> {name, count, total, min, max, include, target, spec, hook}
+  noTargetLayers: false, // 이 도면에 지정 철근 레이어(6종)가 하나도 없었는지
   anchors: {},         // 'spec|len' -> 추가된 앵커 길이(mm)
   hooks: {},           // 'spec|len' -> {amt: 갈고리 길이(mm), dir: 125|195, ends: 0|1|2}
   hookSig: null,
@@ -923,18 +960,28 @@ function loadDxfText(text, displayName, encoding){
     return;
   }
 
-  // 레이어 집계
+  // 레이어 집계 — 지정 철근 레이어 6종만 기본 선택, 나머지 레이어는 기본 해제
   const layerMap = new Map();
   for (const e of entities) {
     let L = layerMap.get(e.layer);
-    if (!L) { L = { name:e.layer, count:0, total:0, min:Infinity, max:-Infinity, include:true, spec:autoSpec(e.layer), hook:/갈고리/.test(e.layer) }; layerMap.set(e.layer, L); }
+    if (!L) {
+      const tgt = isTargetRebarLayer(e.layer);
+      L = {
+        name:e.layer, count:0, total:0, min:Infinity, max:-Infinity,
+        include: tgt, target: tgt,
+        spec: (tgt && targetRebarSpec(e.layer)) || autoSpec(e.layer),
+        hook: /갈고리/.test(e.layer)
+      };
+      layerMap.set(e.layer, L);
+    }
     L.count++; L.total += e.length;
     if (e.length < L.min) L.min = e.length;
     if (e.length > L.max) L.max = e.length;
   }
-  layerMap.forEach(L => {
-    if (/^defpoints$/i.test(L.name.trim())) L.include = false;
-  });
+  let targetLayers = 0;
+  layerMap.forEach(L => { if (L.target) targetLayers++; });
+  state.noTargetLayers = targetLayers === 0;
+  othersOpen = state.noTargetLayers;   // 지정 레이어가 없는 도면이면 기타 레이어 목록을 펼쳐 둔다
 
   state.fileName = displayName || '';
   state.entities = entities;
@@ -987,50 +1034,71 @@ function handleFile(file){
 /* ============================================================
    레이어 목록 UI
    ============================================================ */
+let othersOpen = false;   // '기타 도면 레이어' 접기 토글 상태
+
+function buildLayerRow(L){
+  const row = document.createElement('div');
+  row.className = 'layer-row' + (L.include ? '' : ' off');
+  row.dataset.layer = L.name;
+
+  const cb = document.createElement('input');
+  cb.type = 'checkbox'; cb.className = 'cb'; cb.checked = L.include;
+  cb.setAttribute('aria-label', L.name + ' 포함');
+  const tap = document.createElement('label');
+  tap.className = 'tap-area';
+  tap.appendChild(cb);
+
+  const mid = document.createElement('div');
+  mid.className = 'lmid';
+  const nm = document.createElement('span'); nm.className = 'lname'; nm.textContent = L.name; nm.title = L.name;
+  const meta = document.createElement('span'); meta.className = 'lmeta';
+  const minS = numStr(L.min), maxS = numStr(L.max);
+  meta.textContent = L.count + '개 · 총 ' + Math.round(L.total).toLocaleString('ko-KR') + 'mm' + (minS === maxS ? ' · ' + minS + 'mm' : ' · ' + minS + '~' + maxS + 'mm') + (L.hook ? ' · 갈고리 자동' : '');
+  mid.appendChild(nm); mid.appendChild(meta);
+
+  const sel = document.createElement('select');
+  sel.setAttribute('aria-label', L.name + ' 규격');
+  for (const s of SPEC_NAMES) {
+    const o = document.createElement('option');
+    o.value = s; o.textContent = s;
+    if (s === L.spec) o.selected = true;
+    sel.appendChild(o);
+  }
+
+  cb.addEventListener('change', () => {
+    L.include = cb.checked;
+    row.classList.toggle('off', !L.include);
+    renderPreview();
+  });
+  sel.addEventListener('change', () => { L.spec = sel.value; renderPreview(); });
+
+  row.appendChild(tap); row.appendChild(mid); row.appendChild(sel);
+  return row;
+}
+
+function applyOthersOpen(){
+  $('layerListOthers').hidden = !othersOpen;
+  const btn = $('btnOtherLayers');
+  btn.classList.toggle('open', othersOpen);
+  btn.setAttribute('aria-expanded', othersOpen ? 'true' : 'false');
+}
+
 function renderLayerList(){
   const list = $('layerList');
-  list.innerHTML = '';
+  const otherList = $('layerListOthers');
+  list.innerHTML = ''; otherList.innerHTML = '';
   const layers = [...state.layerMap.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+  // 지정 철근 레이어(6종)와 체크된 레이어만 위에 깔끔히, 나머지 도면 레이어는 접어 둔다
+  const primary = layers.filter(L => L.include || L.target);
+  const others = layers.filter(L => !(L.include || L.target));
+  for (const L of primary) list.appendChild(buildLayerRow(L));
+  for (const L of others) otherList.appendChild(buildLayerRow(L));
+  list.hidden = primary.length === 0;
 
-  for (const L of layers) {
-    const row = document.createElement('div');
-    row.className = 'layer-row' + (L.include ? '' : ' off');
-    row.dataset.layer = L.name;
-
-    const cb = document.createElement('input');
-    cb.type = 'checkbox'; cb.className = 'cb'; cb.checked = L.include;
-    cb.setAttribute('aria-label', L.name + ' 포함');
-    const tap = document.createElement('label');
-    tap.className = 'tap-area';
-    tap.appendChild(cb);
-
-    const mid = document.createElement('div');
-    mid.className = 'lmid';
-    const nm = document.createElement('span'); nm.className = 'lname'; nm.textContent = L.name; nm.title = L.name;
-    const meta = document.createElement('span'); meta.className = 'lmeta';
-    const minS = numStr(L.min), maxS = numStr(L.max);
-    meta.textContent = L.count + '개 · 총 ' + Math.round(L.total).toLocaleString('ko-KR') + 'mm' + (minS === maxS ? ' · ' + minS + 'mm' : ' · ' + minS + '~' + maxS + 'mm') + (L.hook ? ' · 갈고리 자동' : '');
-    mid.appendChild(nm); mid.appendChild(meta);
-
-    const sel = document.createElement('select');
-    sel.setAttribute('aria-label', L.name + ' 규격');
-    for (const s of SPEC_NAMES) {
-      const o = document.createElement('option');
-      o.value = s; o.textContent = s;
-      if (s === L.spec) o.selected = true;
-      sel.appendChild(o);
-    }
-
-    cb.addEventListener('change', () => {
-      L.include = cb.checked;
-      row.classList.toggle('off', !L.include);
-      renderPreview();
-    });
-    sel.addEventListener('change', () => { L.spec = sel.value; renderPreview(); });
-
-    row.appendChild(tap); row.appendChild(mid); row.appendChild(sel);
-    list.appendChild(row);
-  }
+  $('layerHint').hidden = !state.noTargetLayers;
+  $('otherLayers').hidden = others.length === 0;
+  $('otherLayersLabel').textContent = '기타 도면 레이어 ' + others.length + '개 (기본 제외)';
+  applyOthersOpen();
   $('card-layers').hidden = false;
 }
 
@@ -3049,12 +3117,12 @@ function downloadBlob(filename, blob){
    샘플 DXF 만들기
    ============================================================ */
 function buildSampleDxf(){
-  // 샘플(보강근.dxf) — 표 DXF와 같은 AC1021(R2007) 골격에 '0. 보강근' 레이어와 LINE 37개를 담아 돌려준다.
+  // 샘플(보강근.dxf) — 표 DXF와 같은 AC1021(R2007) 골격에 지정 철근 레이어 'SHD13'과 LINE 37개를 담아 돌려준다.
   const bp = JSON.parse($('dxf-bp').textContent);
   const texRec = '  0\nLAYER\n  5\n2F\n330\n1\n100\nAcDbSymbolTableRecord\n100\nAcDbLayerTableRecord\n  2\n0. TEX\n 70\n0\n 62\n7\n  6\nContinuous\n370\n-3\n390\n13\n347\n21\n';
   let head = bp.head;
   if (head.indexOf(texRec) >= 0) {
-    const newRec = texRec.replace('  2\n0. TEX\n', '  2\n0. 보강근\n').replace('  5\n2F\n', '  5\n36\n').replace(' 62\n7\n', ' 62\n4\n');
+    const newRec = texRec.replace('  2\n0. TEX\n', '  2\nSHD13\n').replace('  5\n2F\n', '  5\n36\n').replace(' 62\n7\n', ' 62\n4\n');
     head = head.replace(texRec, newRec);
   }
   head = head.replace('100\nAcDbSymbolTable\n 70\n4\n  0\nLAYER\n  5\n27\n', '100\nAcDbSymbolTable\n 70\n5\n  0\nLAYER\n  5\n27\n');
@@ -3063,7 +3131,7 @@ function buildSampleDxf(){
   const chunks = [];
   const P = (code, val) => pad3(code) + '\n' + val + '\n';
   for (const [x1, y1, x2, y2] of SAMPLE_LINES) {
-    let str = P(0, 'LINE') + P(5, nextHandle()) + P(330, '17') + P(100, 'AcDbEntity') + P(8, '0. 보강근') + P(100, 'AcDbLine');
+    let str = P(0, 'LINE') + P(5, nextHandle()) + P(330, '17') + P(100, 'AcDbEntity') + P(8, 'SHD13') + P(100, 'AcDbLine');
     str += P(10, numStr(x1)) + P(20, numStr(y1)) + P(30, '0.0');
     str += P(11, numStr(x2)) + P(21, numStr(y2)) + P(31, '0.0');
     chunks.push(str);
@@ -3106,6 +3174,7 @@ $('btnSample').addEventListener('click', () => {
 
 $('btnAll').addEventListener('click', () => { state.layerMap.forEach(L => L.include = true); renderLayerList(); renderPreview(); });
 $('btnNone').addEventListener('click', () => { state.layerMap.forEach(L => L.include = false); renderLayerList(); renderPreview(); });
+$('btnOtherLayers').addEventListener('click', () => { othersOpen = !othersOpen; applyOthersOpen(); });
 
 $('inStruct').addEventListener('input', () => { settings.struct = $('inStruct').value; storeSet('struct', settings.struct); renderPreview(); });
 $('inNote').addEventListener('input', () => { settings.note = $('inNote').value; storeSet('note', settings.note); renderPreview(); });
@@ -3197,7 +3266,8 @@ window.__rebar = {
   getState: () => ({
     entityCount: state.entities.length,
     typeCounts: state.typeCounts,
-    layers: [...state.layerMap.values()].map(L => ({ name:L.name, count:L.count, total:L.total, include:L.include, spec:L.spec, hook: !!L.hook })),
+    layers: [...state.layerMap.values()].map(L => ({ name:L.name, count:L.count, total:L.total, include:L.include, target: !!L.target, spec:L.spec, hook: !!L.hook })),
+    noTargetLayers: state.noTargetLayers,
     bbox: state.bbox,
     anchors: Object.assign({}, state.anchors),
     hooks: Object.assign({}, state.hooks)
@@ -3212,6 +3282,9 @@ window.__rebar = {
   buildCalloutsDxf,
   buildCsv,
   hookCellPrims,
+  isTargetRebarLayer,
+  normalizeLayerName,
+  TARGET_REBAR_LAYERS,
   settings
 };
 
