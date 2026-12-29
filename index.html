@@ -514,7 +514,7 @@ table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
           </div>
           <div class="field">
             <label for="inNote">규격 메모</label>
-            <input type="text" id="inNote" placeholder="예: (3025x150)" autocomplete="off" spellcheck="false">
+            <input type="text" id="inNote" autocomplete="off" spellcheck="false">
           </div>
           <div class="field">
             <label for="inRound">길이 반올림</label>
@@ -772,7 +772,7 @@ const SAMPLE_LINES = [
    ============================================================ */
 const settings = {
   struct: 'PS1',
-  note: '(3025x150)',
+  note: '',
   round: 1,
   rowsMode: 'exact',
   includeForm: false,
@@ -3627,7 +3627,7 @@ $('btnCsv').addEventListener('click', () => {
    ============================================================ */
 function initSettings(){
   settings.struct = storeGet('struct', settings.struct);
-  settings.note = storeGet('note', settings.note);
+  settings.note = storeGet('note', '');
   const r = parseInt(storeGet('round', '1'), 10);
   settings.round = [1,5,10].includes(r) ? r : 1;
   const rm = storeGet('rowsMode', 'exact');
