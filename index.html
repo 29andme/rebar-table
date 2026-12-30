@@ -2698,7 +2698,7 @@ DxfWriter.prototype.findModelOwner = function(){
   }
   return null;
 };
-/* ---------- 같은 NO 번호 배근기호 묶음 BLOCK (DY_BAR_NO{no}) ---------- */
+/* ---------- 같은 NO 번호 배근기호 묶음 BLOCK (DY_{TAG}_NO{no}) ---------- */
 DxfWriter.prototype.existingBlockNames = function(){
   if (this._blockNames) return this._blockNames;
   const names = new Set();
@@ -2975,19 +2975,57 @@ DxfWriter.prototype.finish = function(ext){
 };
 
 /* 배근기호(지시선 LINE · o 마커 CIRCLE · NO 원 CIRCLE · 번호/부호 TEXT)를 같은 NO 번호끼리
-   하나의 BLOCK(DY_BAR_NO{no})으로 묶어 정의하고, 모델 공간에는 그 INSERT만 (0, 0, 0)에 놓는다.
+   하나의 BLOCK(DY_{TAG}_NO{no})으로 묶어 정의하고, 모델 공간에는 그 INSERT만 (0, 0, 0)에 놓는다.
+   여러 도면의 결과물을 한 AutoCAD 파일에 취합해도 블록 이름이 겹치지 않도록 DXF 를 내보낼 때마다
+   새 고유 태그(TAG)를 붙인다 — 한 번의 내보내기 안에서는 모든 블록이 같은 TAG 를 공유한다.
+   TAG 는 AutoCAD 어느 버전·인코딩에서도 안전한 영문 대문자·숫자(A-Z0-9)와 구분용 '_' 만 쓴다.
+   구조기호에 영문/숫자가 있으면 앞에 붙인다 — 예: DY_PS1_3K9A2M_NO1_B, 없으면 DY_M4K9Q2X1_NO1_B.
    구역이 2개 이상이면 상·하부(구역)마다 따로 블록을 만든다 —
-   하부 (B) → DY_BAR_NO{no}_B, 상부 (T) → DY_BAR_NO{no}_T, 표기 없음 → DY_BAR_NO{no}_Z{zone} */
-function calloutBlockBase(c){
-  const no = c.group.no;
-  if (!c.zoneMulti) return 'DY_BAR_NO' + no;
-  if (c.zonePos === 'B' || c.zonePos === 'T') return 'DY_BAR_NO' + no + '_' + c.zonePos;
-  return 'DY_BAR_NO' + no + '_Z' + c.zone;
+   하부 (B) → DY_{TAG}_NO{no}_B, 상부 (T) → DY_{TAG}_NO{no}_T, 표기 없음 → DY_{TAG}_NO{no}_Z{zone} */
+const CALLOUT_TAG_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+let __calloutTagSeq = 0;
+const __calloutTagsUsed = new Set();
+function calloutTagRandom(n){
+  const out = [];
+  try {
+    const buf = new Uint8Array(n);
+    crypto.getRandomValues(buf);
+    for (let i = 0; i < n; i++) out.push(CALLOUT_TAG_CHARS[buf[i] % 36]);
+  } catch (e) {
+    for (let i = 0; i < n; i++) out.push(CALLOUT_TAG_CHARS[Math.floor(Math.random() * 36)]);
+  }
+  return out.join('');
 }
-function emitCalloutBlocks(W, callouts){
+function calloutStructAscii(s){
+  return String(s || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 6);
+}
+function newCalloutBlockTag(){
+  const sp = calloutStructAscii(settings.struct);
+  for (let tries = 0; tries < 200; tries++) {
+    __calloutTagSeq = (__calloutTagSeq + 1) % 1296;
+    const t = Date.now().toString(36).toUpperCase();
+    const code = t.slice(-2).padStart(2, '0') + __calloutTagSeq.toString(36).toUpperCase().padStart(2, '0') + calloutTagRandom(4);
+    const tag = (sp ? sp + '_' : '') + code;
+    if (!__calloutTagsUsed.has(tag)) { __calloutTagsUsed.add(tag); return tag; }
+  }
+  // 이론상 도달하지 않지만, 그래도 겹치지 않도록 시퀀스를 덧붙인다
+  let tag = (sp ? sp + '_' : '') + Date.now().toString(36).toUpperCase().slice(-6) + __calloutTagsUsed.size.toString(36).toUpperCase();
+  while (__calloutTagsUsed.has(tag)) tag += 'X';
+  __calloutTagsUsed.add(tag);
+  return tag;
+}
+function calloutBlockBase(c, tag){
+  const no = c.group.no;
+  if (!c.zoneMulti) return 'DY_' + tag + '_NO' + no;
+  if (c.zonePos === 'B' || c.zonePos === 'T') return 'DY_' + tag + '_NO' + no + '_' + c.zonePos;
+  return 'DY_' + tag + '_NO' + no + '_Z' + c.zone;
+}
+function emitCalloutBlocks(W, callouts, forcedTag){
+  // forcedTag 는 검증 스크립트에서만 넘긴다 — 평소에는 내보낼 때마다 새 TAG 를 만든다
+  const tag = forcedTag ? String(forcedTag).toUpperCase().replace(/[^A-Z0-9_]/g, '') : newCalloutBlockTag();
   const byKey = new Map();
   for (const c of callouts) {
-    const key = calloutBlockBase(c);
+    const key = calloutBlockBase(c, tag);
     if (!byKey.has(key)) byKey.set(key, []);
     byKey.get(key).push(c);
   }
@@ -4060,6 +4098,8 @@ window.__rebar = {
   buildDrawingDxf,
   buildCalloutsDxf,
   buildCsv,
+  emitCalloutBlocks,
+  DxfWriter,
   hookCellPrims,
   hookCardRows,
   layerKindOf,
