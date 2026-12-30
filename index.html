@@ -447,9 +447,18 @@ table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
   #hookList .hook-row:not(.main-row) .acalc{ grid-column:2; justify-self:end; align-self:center; font-size:9.5px; }
   #hookList .hook-row.main-row .main-tag{ grid-column:2; justify-self:end; }
   #hookList .hook-row .seg{ padding:1px; gap:1px; }
-  #hookList .hook-row .seg .seg-btn{ flex:0 0 auto; min-height:19px; padding:0 1.5px; font-size:9.5px; border-radius:5px; background:var(--card); color:var(--quiet); box-shadow:none; }
+  #hookList .hook-row{ column-gap:2px; }
+  #hookList .hook-row .seg .seg-btn{ flex:0 0 auto; min-height:19px; padding:0 1px; font-size:9px; border-radius:5px; background:var(--card); color:var(--quiet); box-shadow:none; }
   #hookList .hook-row .seg .seg-btn.on{ background:var(--key); color:var(--on-key); box-shadow:none; }
   #hookList .hook-row:not(.main-row) .acalc{ font-size:9px; }
+}
+/* ---- 양쪽 위로 갈고리 직선 기준 전환 [320] / [도면길이] ---- */
+#hookList .hook-row .ahead .seg.seg-base{ flex:none; width:auto; padding:2px; border-radius:8px; gap:2px; }
+#hookList .hook-row .ahead .seg-base .seg-btn{ flex:0 0 auto; min-height:24px; font-size:11.5px; padding:0 7px; border-radius:6px; background:var(--card); color:var(--quiet); box-shadow:none; }
+#hookList .hook-row .ahead .seg-base .seg-btn.on{ background:var(--key); color:var(--on-key); box-shadow:none; }
+@media (min-width: 900px){
+  #hookList .hook-row .ahead .seg.seg-base{ padding:1px; border-radius:6px; gap:1px; }
+  #hookList .hook-row .ahead .seg-base .seg-btn{ min-height:19px; font-size:10px; padding:0 4px; border-radius:5px; }
 }
 </style>
 </head>
@@ -790,7 +799,7 @@ const state = {
   layerMap: new Map(), // layer -> {name, count, total, min, max, include, target, spec, hook}
   noTargetLayers: false, // 이 도면에 지정 철근 레이어(6종)가 하나도 없었는지
   anchors: {},         // 'spec|len' -> 추가된 앵커 길이(mm)
-  hooks: {},           // 'spec|len' -> {amt: 왼쪽 갈고리 길이(mm), dir: 125|195|90(195+320+90), ends: 0|1|2, baseOverride: 위로 갈고리 직선 기본 길이(0이면 도면 측정값), rAmt: dir=90일 때 오른쪽 갈고리 길이(mm)}
+  hooks: {},           // 'spec|len' -> {amt: 왼쪽 갈고리 길이(mm), dir: 125|195|90(195+320+90), ends: 0|1|2, baseOverride: 위로 갈고리 직선 기본 길이(0이면 도면 측정값), rAmt: dir=90일 때 오른쪽 갈고리 길이(mm), useMeasuredBase: 양쪽 위로 갈고리에서 [도면길이]를 골랐는지}
   hookSig: null,
   rawText: null,       // 업로드/샘플 원본 DXF 텍스트 (도면+넘버+표 합성용)
   rawEncoding: 'utf-8',
@@ -1365,7 +1374,9 @@ function computeModel(){
     // 195↑195 = 195+320+195+60 = 770, 195↑90 = 195+320+90+60 = 665, 90↑90 = 90+320+90+60 = 560
     // 한쪽 위로 갈고리(형상추가.dxf)는 직선이 도면마다 달라 도면에서 잰 직선 길이(r.baseLen)를 그대로 쓴다
     const upBoth = upDir && hk.ends === 2;
-    r.baseOverride = (r.hookOn && upBoth) ? (hk.baseOverride || HOOK_BASE_UP) : 0;
+    // 양쪽 위로 갈고리 기본은 직선 320 고정 — [도면길이]를 고른 NO만 도면에서 잰 직선 길이(r.baseLen)를 그대로 쓴다
+    r.baseMeasured = !!(r.hookOn && upBoth && hk.useMeasuredBase);
+    r.baseOverride = (r.hookOn && upBoth && !hk.useMeasuredBase) ? (hk.baseOverride || HOOK_BASE_UP) : 0;
     r.straightLen = r.baseOverride > 0 ? r.baseOverride : r.baseLen;   // 표·형태 칸·CSV에 쓰는 직선 길이
     // 표양식 갈고리.dxf 보정: 125 아래로는 끝마다 -30, 위로(195↑195·195↑90·90↑90·한쪽 위로)는 끝마다 +30
     // (125 한쪽 125-30=+95, 125 양쪽 250-60=+190, 195 한쪽 195+30=+225, 195↑195 390+60=+450, 195↑90 285+60=+345, 90↑90 180+60=+240)
@@ -1419,9 +1430,9 @@ function isHookCardRow(r){ return r.layerKind === 'addbar' || r.layerKind === 'h
 function hookCardRows(model){ return model.rows.slice().sort((a, b) => a.no - b.no); }
 function getHookCfg(row){
   const h = state.hooks[row.key];
-  if (h) return { amt: h.amt || 0, dir: (h.dir === 195 || h.dir === 90) ? h.dir : 125, ends: h.ends | 0, baseOverride: Number(h.baseOverride) > 0 ? Number(h.baseOverride) : 0, rAmt: Number(h.rAmt) > 0 ? Number(h.rAmt) : 0 };
-  if (row.autoHook) return { amt: HOOK_AMT_DEFAULT, dir: 125, ends: 1, baseOverride: 0, rAmt: 0 };
-  return { amt: HOOK_AMT_DEFAULT, dir: 125, ends: 0, baseOverride: 0, rAmt: 0 };
+  if (h) return { amt: h.amt || 0, dir: (h.dir === 195 || h.dir === 90) ? h.dir : 125, ends: h.ends | 0, baseOverride: Number(h.baseOverride) > 0 ? Number(h.baseOverride) : 0, rAmt: Number(h.rAmt) > 0 ? Number(h.rAmt) : 0, useMeasuredBase: !!h.useMeasuredBase };
+  if (row.autoHook) return { amt: HOOK_AMT_DEFAULT, dir: 125, ends: 1, baseOverride: 0, rAmt: 0, useMeasuredBase: false };
+  return { amt: HOOK_AMT_DEFAULT, dir: 125, ends: 0, baseOverride: 0, rAmt: 0, useMeasuredBase: false };
 }
 function setHookCfg(row, patch){
   const cur = getHookCfg(row);
@@ -1436,10 +1447,14 @@ function setHookCfg(row, patch){
   if (next.dir === 195 && next.ends === 1) { next.amt = HOOK_AMT_UP; next.rAmt = 0; }
   if (next.dir === 90 && !next.rAmt) next.rAmt = HOOK_AMT_UP90_R;
   if (next.dir !== 90) next.rAmt = 0;
-  // 양쪽 위로 갈고리(195↑195 · 195↑90 · 90↑90)만 직선 320 고정.
+  // 양쪽 위로 갈고리(195↑195 · 195↑90 · 90↑90)만 직선 320 고정 — 단 [도면길이]를 고른 NO는 도면 측정 직선(baseLen)을 쓴다.
+  // 195↑195 ↔ 195↑90 ↔ 90↑90 전환은 고른 [320]/[도면길이] 상태를 그대로 유지한다.
   // 한쪽 위로·125 아래로·없음은 도면에서 잰 직선 길이(baseLen)를 그대로 쓴다.
   const upBoth = (next.dir === 195 || next.dir === 90) && next.ends === 2;
-  next.baseOverride = upBoth ? (Number(next.baseOverride) > 0 ? next.baseOverride : HOOK_BASE_UP) : 0;
+  if (upBoth) {
+    if (next.useMeasuredBase) { next.useMeasuredBase = true; next.baseOverride = 0; }
+    else { next.useMeasuredBase = false; next.baseOverride = Number(next.baseOverride) > 0 ? next.baseOverride : HOOK_BASE_UP; }
+  } else { next.useMeasuredBase = false; next.baseOverride = 0; }
   state.hooks[row.key] = next;
 }
 function hookSignature(model){
@@ -1497,6 +1512,19 @@ function renderHookList(model){
     const aspec = document.createElement('span'); aspec.className = 'aspec';
     aspec.textContent = r.straightLen + 'mm × ' + r.count + '개';
     head.appendChild(aspec);
+    // 양쪽 위로 갈고리 전용 — 직선 길이 기준 [320](기본) / [도면길이](도면에서 잰 직선)
+    const segBase = document.createElement('div');
+    segBase.className = 'seg seg-base';
+    segBase.setAttribute('role', 'group'); segBase.setAttribute('aria-label', 'NO ' + r.no + ' 직선 길이 기준');
+    for (const [v, lab, ttl] of [['320', '320', '직선 320 고정 (기본)'], ['measured', '도면길이', '도면에서 잰 직선 길이를 그대로 사용']]) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'seg-btn'; b.dataset.base = v; b.textContent = lab; b.title = ttl;
+      b.addEventListener('click', () => {
+        setHookCfg(r, { useMeasuredBase: v === 'measured', baseOverride: v === 'measured' ? 0 : HOOK_BASE_UP });
+        renderPreview();
+      });
+      segBase.appendChild(b);
+    }
+    head.appendChild(segBase);
     if (r.autoHook) { const b = document.createElement('span'); b.className = 'hbadge'; b.textContent = '자동'; b.title = '갈고리 레이어 자동 — 기본 한쪽 · 125 아래로'; head.appendChild(b); }
     const loc = document.createElement('button');
     loc.type = 'button'; loc.className = 'locbtn'; loc.textContent = '위치';
@@ -1602,6 +1630,15 @@ function updateHookRows(model){
       b.hidden = !vis;
       b.classList.toggle('on', on && vis);
     });
+    // 직선 기준 [320] / [도면길이] — 양쪽 위로 갈고리일 때만 보인다
+    const upBothOn = r.hookOn && r.hookEnds === 2 && (r.hookDir === 195 || r.hookDir === 90);
+    row.querySelectorAll('.seg-btn[data-base]').forEach(b => {
+      b.hidden = !upBothOn;
+      const on = upBothOn && (b.dataset.base === 'measured' ? !!r.baseMeasured : !r.baseMeasured);
+      b.classList.toggle('on', on);
+    });
+    const segBaseEl = row.querySelector('.seg-base');
+    if (segBaseEl) segBaseEl.hidden = !upBothOn;
     const calc = row.querySelector('.acalc');
     if (!calc) {   // 일반 철근 행은 계산식 칸이 없다
       if (r.layerKind === 'main') {
@@ -1615,8 +1652,12 @@ function updateHookRows(model){
         // 90↑90: 왼쪽 90 + 직선 320 + 오른쪽 90 + 보정 +60 = 560 mm
         expr = numStr(r.hookAmt) + ' + ' + numStr(r.straightLen) + ' + ' + numStr(r.hookRightAmt);
         if (r.anchor > 0) expr += ' + ' + numStr(r.anchor);
+      } else if (r.hookEnds === 2 && r.hookDir === 195 && r.baseMeasured) {
+        // 195↑195 [도면길이]: 왼쪽 195 + 도면 직선 500 + 오른쪽 195 + 보정 +60 = 950 mm
+        expr = numStr(r.hookAmt) + ' + ' + numStr(r.straightLen) + ' + ' + numStr(r.hookAmt);
+        if (r.anchor > 0) expr += ' + ' + numStr(r.anchor);
       } else {
-        // 195↑195·한쪽 위로: 도면 직선 + 팔(195 또는 90) + (양쪽이면 ×2) + 보정
+        // 195↑195(320 고정)·한쪽 위로: 직선 + 팔(195) + (양쪽이면 ×2) + 보정
         expr = String(r.straightLen);
         if (r.anchor > 0) expr += ' + ' + numStr(r.anchor);
         expr += ' + ' + numStr(r.hookAmt) + (r.hookEnds === 2 ? '×2' : '');
