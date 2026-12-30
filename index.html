@@ -221,10 +221,6 @@ table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
 .anchor-row .aspec{ font-size:13.5px; font-weight:600; }
 .anchor-row .abody{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
 .anchor-row .seg{ flex:1 1 240px; width:auto; }
-.anchor-row .ainp{ display:inline-flex; align-items:center; gap:4px; background:var(--card); border-radius:12px; padding:0 8px; height:44px; }
-.anchor-row .ainp input{ width:62px; border:none; background:none; font:inherit; font-size:14px; font-weight:600; text-align:right; padding:0; outline:none; color:var(--text); -moz-appearance:textfield; }
-.anchor-row .ainp input::-webkit-outer-spin-button, .anchor-row .ainp input::-webkit-inner-spin-button{ -webkit-appearance:none; margin:0; }
-.anchor-row .ainp span{ font-size:12px; color:var(--quiet); }
 .anchor-row .acalc{ margin-top:6px; font-size:12px; color:var(--quiet); }
 .anchor-row .acalc b{ color:var(--text); font-weight:600; }
 .hook-row .hbadge{ font-size:11.5px; font-weight:700; color:#1c5b3a; background:#dff3e6; border-radius:8px; padding:2px 8px; }
@@ -361,9 +357,6 @@ table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
   #hookList .hook-row .abody{ display:flex; align-items:center; flex-wrap:nowrap; gap:3px; flex:none; }
   #hookList .hook-row .seg{ flex:none; width:auto; padding:2px; border-radius:7px; gap:1px; }
   #hookList .hook-row .seg .seg-btn{ min-height:20px; font-size:10.5px; padding:0 4px; border-radius:5px; }
-  #hookList .hook-row .ainp{ height:22px; padding:0 3px; gap:1px; border-radius:6px; flex:none; }
-  #hookList .hook-row .ainp input{ width:30px; font-size:11px; }
-  #hookList .hook-row .ainp span{ font-size:10px; }
   #hookList .hook-row .acalc{ margin:0; font-size:10px; white-space:nowrap; flex:none; }
   #hookList .hook-row .main-tag{ font-size:10.5px; }
   #hookList .hook-row.main-row{ padding:4px 8px; }
@@ -452,9 +445,6 @@ table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
   #hookList .hook-row.main-row .main-tag{ grid-column:2; justify-self:end; }
   #hookList .hook-row .seg{ padding:1px; gap:1px; }
   #hookList .hook-row .seg .seg-btn{ min-height:19px; padding:0 3px; font-size:10px; }
-  #hookList .hook-row .ainp{ height:20px; padding:0 2px; }
-  #hookList .hook-row .ainp input{ width:26px; font-size:10.5px; }
-  #hookList .hook-row .ainp span{ font-size:9.5px; }
 }
 </style>
 </head>
@@ -724,7 +714,10 @@ const HOOK_CELL_TOP = 79.35; // 형태 영역 위 → NO 원 중심
 const HOOK_CELL_BOT = 420;   // NO 원 중심 → 칸 아래 끝
 const HOOK_AMT_DEFAULT = 125;
 const HOOK_BASE_195 = 320;   // 195 위로 갈고리 기본 직선 길이 — 양쪽 195 + 직선 320 + 보정 +60 = 770 (표양식 갈고리.dxf NO 41)
-const HOOK_DIRS = [125, 195];
+const HOOK_BASE_UP = 320;    // 위로 꺾는 갈고리(195 위로 · 195+320+90) 공통 직선 길이
+const HOOK_AMT_UP = 195;     // 위로 꺾는 갈고리 한쪽 기본 길이
+const HOOK_AMT_UP90_R = 90;  // 195+320+90(90 위로) 오른쪽 갈고리 길이
+const HOOK_DIRS = [125, 195, 90];
 
 /* 샘플: 보강근.dxf 양식 (레이어 'SHD13', LINE 37개, 각 540mm) */
 const SAMPLE_LINES = [
@@ -789,7 +782,7 @@ const state = {
   layerMap: new Map(), // layer -> {name, count, total, min, max, include, target, spec, hook}
   noTargetLayers: false, // 이 도면에 지정 철근 레이어(6종)가 하나도 없었는지
   anchors: {},         // 'spec|len' -> 추가된 앵커 길이(mm)
-  hooks: {},           // 'spec|len' -> {amt: 갈고리 길이(mm), dir: 125|195, ends: 0|1|2, baseOverride: 195 위로 직선 기본 길이(0이면 도면 측정값)}
+  hooks: {},           // 'spec|len' -> {amt: 왼쪽 갈고리 길이(mm), dir: 125|195|90(195+320+90), ends: 0|1|2, baseOverride: 위로 갈고리 직선 기본 길이(0이면 도면 측정값), rAmt: dir=90일 때 오른쪽 갈고리 길이(mm)}
   hookSig: null,
   rawText: null,       // 업로드/샘플 원본 DXF 텍스트 (도면+넘버+표 합성용)
   rawEncoding: 'utf-8',
@@ -1347,18 +1340,23 @@ function computeModel(){
     r.anchor = (Number.isFinite(a) && a > 0) ? Math.round(a * 100) / 100 : 0;
     r.autoHook = hookKeys.has(r.key);             // 갈고리 레이어에서 자동 인식
     const hk = getHookCfg(r);
+    const upDir = hk.dir === 195 || hk.dir === 90;
     r.hookAmt = hk.amt; r.hookDir = hk.dir; r.hookEnds = hk.ends;
+    r.hookRightAmt = (hk.dir === 90) ? hk.rAmt : hk.amt;   // 오른쪽 갈고리 길이 (90 위로는 90)
     r.hookOn = (hk.ends > 0 && hk.amt > 0);
-    // 195 위로 갈고리는 무조건 직선 320 + 195 + 195 + 보정 60 = 770mm가 기본 (도면 측정 직선 길이 대신 320 사용)
-    r.baseOverride = (r.hookOn && hk.dir === 195) ? (hk.baseOverride || HOOK_BASE_195) : 0;
+    // 위로 꺾는 갈고리(195 위로 · 195+320+90)는 직선 320 고정 — 195 위로는 195+320+195+60=770, 90 위로는 195+320+90+60=665
+    r.baseOverride = (r.hookOn && upDir) ? (hk.baseOverride || HOOK_BASE_UP) : 0;
     r.straightLen = r.baseOverride > 0 ? r.baseOverride : r.baseLen;   // 표·형태 칸·CSV에 쓰는 직선 길이
-    // 표양식 갈고리.dxf 보정: 125 아래로는 끝마다 -30, 195 위로는 끝마다 +30
-    // (125 한쪽 125-30=+95, 125 양쪽 250-60=+190, 195 한쪽 195+30=+225, 195 양쪽 390+60=+450)
-    r.hookCorrPerEnd = (r.hookOn && hk.amt === hk.dir) ? (hk.dir === 195 ? 30 : -30) : 0;   // 직접 입력한 길이는 보정 없음
-    r.hookNominal = r.hookOn ? Math.round(hk.amt * hk.ends * 100) / 100 : 0;                  // 도면 형상 그대로의 길이(125·195)
+    // 표양식 갈고리.dxf 보정: 125 아래로는 끝마다 -30, 위로(195·90)는 끝마다 +30
+    // (125 한쪽 125-30=+95, 125 양쪽 250-60=+190, 195 한쪽 195+30=+225, 195 양쪽 390+60=+450, 195+90 양쪽 285+60=+345)
+    const std90 = hk.dir === 90 && hk.amt === HOOK_AMT_UP && hk.rAmt === HOOK_AMT_UP90_R;   // 195+320+90 기본값
+    r.hookCorrPerEnd = (r.hookOn && (std90 || hk.amt === hk.dir)) ? (upDir ? 30 : -30) : 0;   // 직접 입력한 길이는 보정 없음
+    r.hookNominal = !r.hookOn ? 0 : (hk.dir === 90
+      ? Math.round((hk.amt + hk.rAmt) * 100) / 100                                     // 195 + 90 = 285
+      : Math.round(hk.amt * hk.ends * 100) / 100);                                      // 도면 형상 그대로의 길이(125·195)
     r.hookCorr = Math.round(r.hookCorrPerEnd * hk.ends * 100) / 100;                          // 보정 합계(-30/-60/+30/+60)
     r.hookTotal = Math.round((r.hookNominal + r.hookCorr) * 100) / 100;                       // 실제 합산 길이
-    r.len = r.straightLen + r.anchor + r.hookTotal;   // 직선(195 위로는 320) + 앵커(절곡) + 갈고리 길이 합산
+    r.len = r.straightLen + r.anchor + r.hookTotal;   // 직선(위로 갈고리는 320) + 앵커(절곡) + 갈고리 길이 합산
     r.sub = r.len * r.count / 1000;
   });
 
@@ -1401,18 +1399,23 @@ function isHookCardRow(r){ return r.layerKind === 'addbar' || r.layerKind === 'h
 function hookCardRows(model){ return model.rows.slice().sort((a, b) => a.no - b.no); }
 function getHookCfg(row){
   const h = state.hooks[row.key];
-  if (h) return { amt: h.amt || 0, dir: h.dir === 195 ? 195 : 125, ends: h.ends | 0, baseOverride: Number(h.baseOverride) > 0 ? Number(h.baseOverride) : 0 };
-  if (row.autoHook) return { amt: HOOK_AMT_DEFAULT, dir: 125, ends: 1, baseOverride: 0 };
-  return { amt: HOOK_AMT_DEFAULT, dir: 125, ends: 0, baseOverride: 0 };
+  if (h) return { amt: h.amt || 0, dir: (h.dir === 195 || h.dir === 90) ? h.dir : 125, ends: h.ends | 0, baseOverride: Number(h.baseOverride) > 0 ? Number(h.baseOverride) : 0, rAmt: Number(h.rAmt) > 0 ? Number(h.rAmt) : 0 };
+  if (row.autoHook) return { amt: HOOK_AMT_DEFAULT, dir: 125, ends: 1, baseOverride: 0, rAmt: 0 };
+  return { amt: HOOK_AMT_DEFAULT, dir: 125, ends: 0, baseOverride: 0, rAmt: 0 };
 }
 function setHookCfg(row, patch){
   const cur = getHookCfg(row);
   const next = Object.assign({}, cur, patch);
   next.amt = Math.round(Math.max(0, Math.min(9999, Number(next.amt) || 0)) * 100) / 100;
-  next.dir = next.dir === 195 ? 195 : 125;
+  next.dir = (next.dir === 195 || next.dir === 90) ? next.dir : 125;
   next.ends = [0, 1, 2].includes(next.ends) ? next.ends : 0;
-  // 195 위로 갈고리가 켜져 있으면 직선은 무조건 320(overrideBase). 125 아래로·없음이면 해제되어 도면 측정 직선 길이로 돌아간다.
-  next.baseOverride = (next.dir === 195 && next.ends > 0) ? (Number(next.baseOverride) > 0 ? next.baseOverride : HOOK_BASE_195) : 0;
+  next.rAmt = Math.round(Math.max(0, Math.min(9999, Number(next.rAmt) || 0)) * 100) / 100;
+  // 195+320+90(90 위로)은 양쪽 전용 — 한쪽/없음으로 바꾸면 일반 195 위로로 돌아간다
+  if (next.dir === 90 && (next.ends !== 2 || !next.rAmt)) next.dir = 195;
+  if (next.dir !== 90) next.rAmt = 0;
+  const upDir = next.dir === 195 || next.dir === 90;
+  // 위로 갈고리가 켜져 있으면 직선은 무조건 320(overrideBase). 125 아래로·없음이면 해제되어 도면 측정 직선 길이로 돌아간다.
+  next.baseOverride = (upDir && next.ends > 0) ? (Number(next.baseOverride) > 0 ? next.baseOverride : HOOK_BASE_UP) : 0;
   state.hooks[row.key] = next;
 }
 function hookSignature(model){
@@ -1495,41 +1498,28 @@ function renderHookList(model){
 
     const segDir = document.createElement('div'); segDir.className = 'seg';
     segDir.setAttribute('role', 'group'); segDir.setAttribute('aria-label', 'NO ' + r.no + ' 갈고리 방향');
-    for (const [v, lab, lab2] of [['125', '125 아래로', '125↓'], ['195', '195 위로', '195↑']]) {
+    for (const [v, lab, lab2] of [['125', '125 아래로', '125↓'], ['195', '195 위로', '195↑'], ['90', '90 위로', '90↑']]) {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'seg-btn'; b.dataset.dir = v;
-      b.title = lab;
+      b.title = v === '90' ? '90 위로 · 195+320+90 (보정 +60)' : lab;
       const s1 = document.createElement('span'); s1.className = 'dir-long'; s1.textContent = lab;
       const s2 = document.createElement('span'); s2.className = 'dir-short'; s2.textContent = lab2;
       b.appendChild(s1); b.appendChild(s2);
       b.addEventListener('click', () => {
         const dv = Number(v);
-        if (dv === 195) {
+        if (dv === 90) {
+          // 90 위로 = 양쪽 자동 · 한쪽 195 + 직선 320 + 다른 쪽 90 + 보정 60 = 665mm
+          setHookCfg(r, { dir: 90, amt: HOOK_AMT_UP, rAmt: HOOK_AMT_UP90_R, ends: 2 });
+        } else if (dv === 195) {
           // 195 위로 = 양쪽 자동 · 직선 320 기본 → 195 + 320 + 195 + 보정 60 = 770mm
-          setHookCfg(r, { dir: 195, amt: 195, ends: 2 });
+          setHookCfg(r, { dir: 195, amt: HOOK_AMT_UP, rAmt: 0, ends: 2 });
         } else {
-          setHookCfg(r, { dir: 125, amt: 125 });
+          setHookCfg(r, { dir: 125, amt: HOOK_AMT_DEFAULT, rAmt: 0 });
         }
         renderPreview();
       });
       segDir.appendChild(b);
     }
     body.appendChild(segDir);
-
-    const inp = document.createElement('label'); inp.className = 'ainp';
-    const num = document.createElement('input');
-    num.type = 'number'; num.inputMode = 'numeric'; num.min = '0'; num.step = '5'; num.placeholder = '0';
-    num.setAttribute('aria-label', 'NO ' + r.no + ' 갈고리 길이(mm)');
-    num.value = cfg.amt ? String(cfg.amt) : '';
-    num.addEventListener('input', () => {
-      const v = parseFloat(num.value);
-      const cur = getHookCfg(r);
-      const amt = Number.isFinite(v) ? v : 0;
-      setHookCfg(r, { amt: amt, ends: (cur.ends === 0 && amt > 0) ? 1 : cur.ends });
-      renderPreview();
-    });
-    inp.appendChild(num);
-    const unit = document.createElement('span'); unit.textContent = 'mm'; inp.appendChild(unit);
-    body.appendChild(inp);
     row.appendChild(body);
 
     const calc = document.createElement('div'); calc.className = 'acalc';
@@ -1550,8 +1540,6 @@ function updateHookRows(model){
     row.dataset.kind = r.layerKind;
     row.querySelectorAll('.seg-btn[data-ends]').forEach(b => b.classList.toggle('on', Number(b.dataset.ends) === r.hookEnds && (Number(b.dataset.ends) === 0 || r.hookOn)));
     row.querySelectorAll('.seg-btn[data-dir]').forEach(b => b.classList.toggle('on', Number(b.dataset.dir) === r.hookDir));
-    const num = row.querySelector('input');
-    if (num && document.activeElement !== num) num.value = r.hookAmt ? String(r.hookAmt) : '';
     const calc = row.querySelector('.acalc');
     if (!calc) {   // 일반 철근 행은 계산식 칸이 없다
       if (r.layerKind === 'main') {
@@ -1559,9 +1547,16 @@ function updateHookRows(model){
         if (aspec) aspec.textContent = numStr(r.len) + 'mm × ' + r.count + '개';
       }
     } else if (r.hookOn) {
-      let expr = String(r.straightLen);
-      if (r.anchor > 0) expr += ' + ' + numStr(r.anchor);
-      expr += ' + ' + numStr(r.hookAmt) + (r.hookEnds === 2 ? '×2' : '');
+      let expr;
+      if (r.hookDir === 90) {
+        // 90 위로: 왼쪽 195 + 직선 320 + 오른쪽 90 + 보정 +60 = 665 mm
+        expr = numStr(r.hookAmt) + ' + ' + numStr(r.straightLen) + ' + ' + numStr(r.hookRightAmt);
+        if (r.anchor > 0) expr += ' + ' + numStr(r.anchor);
+      } else {
+        expr = String(r.straightLen);
+        if (r.anchor > 0) expr += ' + ' + numStr(r.anchor);
+        expr += ' + ' + numStr(r.hookAmt) + (r.hookEnds === 2 ? '×2' : '');
+      }
       if (r.hookCorr > 0) expr += ' + ' + numStr(r.hookCorr);
       else if (r.hookCorr < 0) expr += ' - ' + numStr(Math.abs(r.hookCorr));
       calc.innerHTML = expr + ' = <b>' + numStr(r.len) + ' mm</b>';
@@ -3191,10 +3186,16 @@ function hookCellPrims(row){
   prims.push({ t:'circle', cx:0, cy:0, r:HOOK_NO_R, layer:L_BAR });
   addTxt(row.no, 0, 0, 1, 2);
   const amt = row.hookAmt, straight = row.straightLen, ends = row.hookEnds, dir = row.hookDir;
-  if (dir === 195) {
-    // 195 위로 꺾임 — 밑에 직선, 양 끝이 위로 꺾여 올라간다 (위쪽 팔은 양옆으로 수평)
+  const upDir = dir === 195 || dir === 90;
+  if (upDir) {
+    // 위로 꺾임 — 밑에 직선, 양 끝이 위로 꺾여 올라간다 (위쪽 팔은 양옆으로 수평)
+    // 195 위로는 양쪽 195, 90 위로(195+320+90)는 왼쪽 195 · 오른쪽 90(팔 길이를 90/195 비례로 짧게)
     const seg = (x1, y1, x2, y2) => prims.push({ t:'line', x1:x1, y1:y1, x2:x2, y2:y2, layer:L_BAR });
     const arc = (cx, cy, r, a1, a2) => prims.push({ t:'arc', cx:cx, cy:cy, r:r, a1:a1, a2:a2, layer:L_BAR });
+    const rAmt = dir === 90 ? (row.hookRightAmt || HOOK_AMT_UP90_R) : amt;
+    const rArmLen = dir === 90 ? 80 * rAmt / HOOK_AMT_UP : 80;   // 195 위로 오른쪽 팔은 80 그대로
+    const rArmEnd = 365.39 + rArmLen;
+    const rLblX = dir === 90 ? (365.39 + rArmLen / 2) : 397.4;
     if (ends === 2) {
       seg(5.39, -226.65, 85.39, -226.65);
       arc(85.39, -256.65, 30, 0, 90);
@@ -3204,10 +3205,10 @@ function hookCellPrims(row){
       arc(290.39, -259.15, 45, 270, 0);
       seg(335.39, -259.15, 335.39, -256.65);
       arc(365.39, -256.65, 30, 90, 180);
-      seg(365.39, -226.65, 445.39, -226.65);
+      seg(365.39, -226.65, rArmEnd, -226.65);
       addTxt(straight, 225.4, -372.2, 4, 0);
       addTxt(amt, 45.4, -173.7, 4, 0);
-      addTxt(amt, 397.4, -173.7, 4, 0);
+      addTxt(rAmt, Math.round(rLblX * 10) / 10, -173.7, 4, 0);
     } else {
       seg(115.39, -304.15, 290.39, -304.15);
       arc(290.39, -259.15, 45, 270, 0);
@@ -3233,11 +3234,11 @@ function hookCellPrims(row){
   // 표양식 갈고리.dxf의 Defpoints 글자 자리 그대로 — 갈고리 보정값(-30/-60/+30/+60)
   if (row.hookCorr) {
     const corrTxt = (row.hookCorr > 0 ? '+' : '') + numStr(row.hookCorr);
-    if (dir === 195) addTxt(corrTxt, 405.65, 15.58, 1, 2);
+    if (upDir) addTxt(corrTxt, 405.65, 15.58, 1, 2);
     else addTxt(corrTxt, 429.8, 26.87, 1, 2);
   }
   // 최종 합산 길이 — 셀 왼쪽 아래(마젠타 6, 높이 48) · 도면·인쇄 모두 보이게 -DY-BAR-text07에 얹는다
-  prims.push({ t:'text', text:String(numStr(row.len)), x:-51.8, y:(dir === 195 ? -405.75 : -503.74), halign:0, valign:0, h:48, w:0.75, style:'GHS', layer:L_BARTXT, color:6 });
+  prims.push({ t:'text', text:String(numStr(row.len)), x:-51.8, y:(upDir ? -405.75 : -503.74), halign:0, valign:0, h:48, w:0.75, style:'GHS', layer:L_BARTXT, color:6 });
   return prims;
 }
 function formCells(model, L){
