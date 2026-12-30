@@ -520,7 +520,7 @@ table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
             <label for="inRound">길이 반올림</label>
             <select id="inRound">
               <option value="1">1mm 그대로</option>
-              <option value="5">5mm 단위</option>
+              <option value="5" selected>5mm 단위</option>
               <option value="10">10mm 단위</option>
             </select>
           </div>
@@ -773,7 +773,7 @@ const SAMPLE_LINES = [
 const settings = {
   struct: 'PS1',
   note: '',
-  round: 1,
+  round: 5,
   rowsMode: 'exact',
   includeForm: false,
   pos: 'B',            // '' 없음 | 'B' 하부 | 'T' 상부
@@ -3761,8 +3761,19 @@ function initSettings(){
     settings.note = '';
     storeSet('note', '');
   }
-  const r = parseInt(storeGet('round', '1'), 10);
-  settings.round = [1,5,10].includes(r) ? r : 1;
+  // 길이 반올림 기본값을 1mm → 5mm로 변경 (1회성 마이그레이션).
+  // 예전 브라우저에 남아 있던 '1'이나 값 없음은 한 번만 5로 옮기고,
+  // 그 뒤에 사용자가 직접 고른 값(1mm 그대로·10mm 등)은 그대로 유지한다.
+  const rStored = storeGet('round', null);
+  if (storeGet('round_default_v17', '0') !== '1') {
+    const rOld = rStored === null ? NaN : parseInt(rStored, 10);
+    settings.round = (rStored === null || rOld === 1) ? 5 : ([1,5,10].includes(rOld) ? rOld : 5);
+    storeSet('round', String(settings.round));
+    storeSet('round_default_v17', '1');
+  } else {
+    const r = parseInt(rStored === null ? '5' : rStored, 10);
+    settings.round = [1,5,10].includes(r) ? r : 5;
+  }
   const rm = storeGet('rowsMode', 'exact');
   settings.rowsMode = ['auto','fixed','exact'].includes(rm) ? rm : 'exact';
   settings.includeForm = storeGet('includeForm', '0') === '1';
