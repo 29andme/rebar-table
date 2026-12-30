@@ -2979,7 +2979,7 @@ DxfWriter.prototype.finish = function(ext){
    여러 도면의 결과물을 한 AutoCAD 파일에 취합해도 블록 이름이 겹치지 않도록 DXF 를 내보낼 때마다
    새 고유 태그(TAG)를 붙인다 — 한 번의 내보내기 안에서는 모든 블록이 같은 TAG 를 공유한다.
    TAG 는 AutoCAD 어느 버전·인코딩에서도 안전한 영문 대문자·숫자(A-Z0-9)와 구분용 '_' 만 쓴다.
-   구조기호에 영문/숫자가 있으면 앞에 붙인다 — 예: DY_PS1_3K9A2M_NO1_B, 없으면 DY_M4K9Q2X1_NO1_B.
+   구조기호에 영문/숫자가 있으면 앞에 붙인다 — 예: DY_PS1_GV01MY6R_NO1_B, 없으면 DY_2K0Q7X1J_NO1_B.
    구역이 2개 이상이면 상·하부(구역)마다 따로 블록을 만든다 —
    하부 (B) → DY_{TAG}_NO{no}_B, 상부 (T) → DY_{TAG}_NO{no}_T, 표기 없음 → DY_{TAG}_NO{no}_Z{zone} */
 const CALLOUT_TAG_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
