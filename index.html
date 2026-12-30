@@ -1948,18 +1948,38 @@ function rebarBboxOfGroups(groups){
 
 /* ============================================================
    배근 넘버 배치 — NO 하나에 큰 원 1개 · 철근마다 o 마커 + 모선(버스 라인)
+   지시선 방향: 세로배근은 좌/우로만, 가로배근은 위/아래로만 뺀다 · 꺾임 최소
    ============================================================ */
 function clamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
-function markersOnBars(g, side){
+/* 이 NO 묶음이 세로배근인지 — 세로 선분의 전체 길이가 더 길면 세로배근(true), 아니면 가로배근(false) */
+function groupIsVertical(g){
+  let vLen = 0, hLen = 0, vN = 0, hN = 0;
+  for (const it of g.items) { if (it.vertical) { vLen += it.slen; vN++; } else { hLen += it.slen; hN++; } }
+  if (Math.abs(vLen - hLen) > 1e-6) return vLen > hLen;
+  return vN > hN;
+}
+/* 지시선을 뺄 수 있는 변 — 세로배근은 left/right, 가로배근은 top/bottom 만 */
+function allowedSides(g){
+  return groupIsVertical(g) ? ['left', 'right'] : ['top', 'bottom'];
+}
+/* NO마다 다른 마커 비율(30~70%) — 기본값 */
+function defaultFrac(g){ return 0.30 + 0.40 * (((g.no * 3) % 7) + 0.5) / 7; }
+/* 마커 자리를 옮길 수 있는 비율 후보(30~70%) — 다른 NO의 지시선과 겹치면 이 안에서 비킨다 */
+const CALL_MARK_FRACS = [0.33, 0.38, 0.43, 0.48, 0.52, 0.57, 0.62, 0.67];
+function fracCands(g){
+  const d = defaultFrac(g);
+  return [d].concat(CALL_MARK_FRACS.slice().sort((a, b) => Math.abs(a - d) - Math.abs(b - d)));
+}
+function markersOnBars(g, f){
   // o 마커는 철근 선분 길이의 30%~70% 안에서 NO마다 다른 비율의 자리에 놓는다
   // → 서로 다른 NO의 마커·인출선이 같은 점·같은 선에 몰리지 않는다
-  const f = 0.30 + 0.40 * (((g.no * 3) % 7) + 0.5) / 7;
+  if (f === undefined || f === null) f = defaultFrac(g);
   return g.items.map(it => {
     if (it.vertical) return { x: it.mx, y: it.i0 + f * it.slen };
     return { x: it.i0 + f * it.slen, y: it.my };
   });
 }
-/* 점 (px,py)에서 큰 원 가장자리까지 L자(또는 직선) 지시선 */
+/* 점 (px,py)에서 큰 원 가장자리까지 L자(또는 직선) 지시선 — 원을 피해 한 번 꺾어 들어갈 때 */
 function linkSegsToCircle(px, py, cx, cy, side){
   const R = CALL_R, segs = [];
   if (side === 'top' || side === 'bottom') {
@@ -1983,43 +2003,63 @@ function linkSegsToCircle(px, py, cx, cy, side){
   }
   return segs;
 }
-/* 모선(또는 o 마커)에서 곧장 빠져나가 원 높이에서 원 가장자리로 (A) */
-function routeSegsA(side, cx, cy, g, markers, a0, a1, busC){
-  const vs = (side === 'top' || side === 'bottom');
-  if (g.count === 1) return linkSegsToCircle(markers[0].x, markers[0].y, cx, cy, side);
-  const px = vs ? clamp(cx, a0, a1) : busC;
-  const py = vs ? busC : clamp(cy, a0, a1);
-  return linkSegsToCircle(px, py, cx, cy, side);
-}
-/* 모선 높이 여백을 따라 이동한 뒤 원 가장자리로 (B) — 안쪽 줄의 원·글자를 피할 때 */
-function routeSegsB(side, cx, cy, g, markers, a0, a1, busC){
-  const vs = (side === 'top' || side === 'bottom');
-  const R = CALL_R, segs = [];
+/* 마커 → (필요하면 짧은 스텁) → 인출선 → 모선 → 큰 원 지시선.
+   같은 인출선 좌표에 놓인 마커들은 한 줄로 이어지므로(겹치게 긋지 않는다) 선분을 최소로 만든다.
+   withStub=true 이면 다른 NO의 인출선·원과 겹쳐 마커 좌표를 비킨 마커마다 스텁 1개를 붙인다. */
+function leaderSegsOf(side, cx, cy, markers, drops, busC, withStub){
+  const R = CALL_R, vs = (side === 'top' || side === 'bottom'), segs = [];
   if (vs) {
-    const sign = busC > cy ? 1 : -1;
-    if (g.count === 1) {
-      const m = markers[0];
-      if (Math.abs(m.y - busC) > 0.5) segs.push([m.x, m.y, m.x, busC]);
-      if (Math.abs(cx - m.x) > 0.5) segs.push([m.x, busC, cx, busC]);
-    } else {
-      const ax = clamp(cx, a0, a1);
-      if (Math.abs(cx - ax) > 0.5) segs.push([ax, busC, cx, busC]);
+    // 위/아래로 빼는 가로배근 — 세로 인출선을 x 좌표별로 한 줄씩, 모선에서 가장 먼 마커부터
+    const cols = [];
+    for (let i = 0; i < markers.length; i++) {
+      const m = markers[i], x = drops[i].coord;
+      if (withStub && Math.abs(x - m.x) > 0.5) segs.push([m.x, m.y, x, m.y]);
+      let e = cols.find(o => Math.abs(o.x - x) <= 0.5);
+      if (!e) { e = { x: x, far: m.y }; cols.push(e); }
+      // top 은 아래쪽(작은 y) 마커가 먼 쪽, bottom 은 위쪽(큰 y) 마커가 먼 쪽
+      if (side === 'top' ? m.y < e.far : m.y > e.far) e.far = m.y;
     }
-    segs.push([cx, busC, cx, cy + sign * R]);
-  } else {
-    const sign = busC > cx ? 1 : -1;
-    if (g.count === 1) {
-      const m = markers[0];
-      if (Math.abs(m.x - busC) > 0.5) segs.push([m.x, m.y, busC, m.y]);
-      if (Math.abs(cy - m.y) > 0.5) segs.push([busC, m.y, busC, cy]);
+    for (const e of cols) segs.push([e.x, e.far, e.x, busC]);
+    const span = cols.map(e => e.x).concat([cx]);
+    const x0 = Math.min.apply(null, span), x1 = Math.max.apply(null, span);
+    const bus = (x1 - x0 > 0.5) ? [x0, busC, x1, busC] : null;
+    const sign = cy > busC ? 1 : -1;
+    if (!bus && cols.length === 1) {
+      // 인출선 한 줄과 원이 같은 x — 마커에서 원 가장자리까지 직선 1개
+      segs[segs.length - 1] = [cols[0].x, cols[0].far, cx, cy - sign * R];
     } else {
-      const ay = clamp(cy, a0, a1);
-      if (Math.abs(cy - ay) > 0.5) segs.push([busC, ay, busC, cy]);
+      if (bus) segs.push(bus);
+      segs.push([cx, busC, cx, cy - sign * R]);
     }
-    segs.push([busC, cy, cx + sign * R, cy]);
+    return { segs: segs, bus: bus };
   }
-  return segs;
+  // 좌/우로 빼는 세로배근 — 가로 인출선을 y 좌표별로 한 줄씩, 모선에서 가장 먼 마커부터
+  const rows = [];
+  for (let i = 0; i < markers.length; i++) {
+    const m = markers[i], y = drops[i].coord;
+    if (withStub && Math.abs(y - m.y) > 0.5) segs.push([m.x, m.y, m.x, y]);
+    let e = rows.find(o => Math.abs(o.y - y) <= 0.5);
+    if (!e) { e = { y: y, far: m.x }; rows.push(e); }
+    // left 는 오른쪽(큰 x) 마커가 먼 쪽, right 는 왼쪽(작은 x) 마커가 먼 쪽
+    if (side === 'left' ? m.x > e.far : m.x < e.far) e.far = m.x;
+  }
+  for (const e of rows) segs.push([e.far, e.y, busC, e.y]);
+  const span = rows.map(e => e.y).concat([cy]);
+  const y0 = Math.min.apply(null, span), y1 = Math.max.apply(null, span);
+  const bus = (y1 - y0 > 0.5) ? [busC, y0, busC, y1] : null;
+  const sign = cx > busC ? 1 : -1;
+  if (!bus && rows.length === 1) {
+    segs[segs.length - 1] = [rows[0].far, rows[0].y, cx - sign * R, cy];
+  } else {
+    if (bus) segs.push(bus);
+    segs.push([busC, cy, cx - sign * R, cy]);
+  }
+  return { segs: segs, bus: bus };
 }
+/* A — 마커 좌표 그대로(스텁 없음): 꺾임 0을 우선한다 */
+function routeSegsA(side, cx, cy, markers, drops, busC){ return leaderSegsOf(side, cx, cy, markers, drops, busC, false); }
+/* B — 다른 NO의 인출선·원과 겹쳐 좌표를 비켜야 할 때만: 스텁 1개뿐 */
+function routeSegsB(side, cx, cy, markers, drops, busC){ return leaderSegsOf(side, cx, cy, markers, drops, busC, true); }
 function segHitsRects(sg, rects, pad){
   const x1 = Math.min(sg[0], sg[2]) - pad, x2 = Math.max(sg[0], sg[2]) + pad;
   const y1 = Math.min(sg[1], sg[3]) - pad, y2 = Math.max(sg[1], sg[3]) + pad;
@@ -2040,44 +2080,63 @@ function layoutZoneCallouts(zGroups, bbox, suffix, zMeta){
   const occupied = [inflate({ x0: bbox.minX, y0: bbox.minY, x1: bbox.maxX, y1: bbox.maxY }, 45)];   // 이 구역 본체만 비켜 놓는다 (표는 다 그린 뒤 오른쪽으로)
   const hitsAll = a => occupied.some(b => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0)
                     || placedRects.some(b => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0);
-  const isV = side => (side === 'top' || side === 'bottom');
+  const isV = side => (side === 'top' || side === 'bottom');   // 위/아래 변 = 세로 지시선(가로배근)
 
-  // 변마다 이미 배정한 넘버 수를 세어 한쪽으로 몰리지 않게 고른다
+  // ---- 1) 변 배정: 세로배근은 좌/우, 가로배근은 위/아래 중에서 고른다 ----
+  // 바운딩 박스 중심에서 가까운 쪽 + 이미 배정한 수(양쪽 부하 균형) + 지시선 자리 충돌을 함께 본다.
+  // 같은 변의 다른 NO와 인출선이 겹치면(44mm) 스텁이 생기고, 큰 원 자리가 180mm 안이면 원을 밀어야 해 꺾임이 생긴다
+  // → 마커 비율(30~70%)을 조금씩 옮겨 그 자리를 피한다(markersOnBars 분산).
   const sideLoad = { top: 0, bottom: 0, left: 0, right: 0 };
-  function sideOrder(g){
-    const hasV = g.items.some(it => it.vertical), hasH = g.items.some(it => !it.vertical);
-    const d = { top: bbox.maxY - g.maxY, bottom: g.minY - bbox.minY, left: g.minX - bbox.minX, right: bbox.maxX - g.maxX };
-    const PEN = 350;   // 철근 방향과 직교하는 변(수평 철근에 상/하, 수직 철근에 좌/우)에는 벌점
-    const sc = {
-      top: d.top + (hasH && !hasV ? PEN : 0) + sideLoad.top * 140,
-      bottom: d.bottom + (hasH && !hasV ? PEN : 0) + sideLoad.bottom * 140,
-      left: d.left + (hasV && !hasH ? PEN : 0) + sideLoad.left * 140,
-      right: d.right + (hasV && !hasH ? PEN : 0) + sideLoad.right * 140
-    };
-    return ['top', 'bottom', 'left', 'right'].map((s, i) => ({ s: s, sc: sc[s], i: i }))
-      .sort((a, b) => (a.sc - b.sc) || (a.i - b.i)).map(x => x.s);
+  const sideAlongs = { top: [], bottom: [], left: [], right: [] };   // 변마다 이미 배정한 인출선 좌표
+  const alongOf = (side, m) => isV(side) ? m.x : m.y;
+  const CALL_HIT_A = 44, CALL_BAND_A = 2 * (R + 25);
+  function clashOf(side, mk){
+    const seen = []; let line = 0, band = 0;
+    for (const m of mk) {
+      const a = alongOf(side, m);
+      if (seen.some(u => Math.abs(u - a) < 0.5)) continue;   // 같은 NO 안의 같은 자리는 한 줄로 이어짐
+      seen.push(a);
+      let dl = Infinity;
+      for (const u of sideAlongs[side]) { const d = Math.abs(u - a); if (d < dl) dl = d; }
+      if (dl < CALL_HIT_A) line++; else if (dl < CALL_BAND_A) band++;
+    }
+    return { line: line, band: band };
   }
 
-  // ---- 1) 측면 배정 + o 마커(선분의 30~70%, NO마다 다른 비율) ----
   const queue = [];
   for (const g of zGroups) {
     // 보강근(ADDBAR·보강근)은 (B)/(T) 표기를 붙이지 않는다 — 일반 철근·갈고리만 구역 표기를 따른다
     const posSuffix = g.layerKind === 'addbar' ? '' : suffix;
     const label = g.count + '-' + g.spec + ((settings.autoSpacing && g.spacing) ? '@' + g.spacing : '') + posSuffix;
     const tw = twOf(label);
-    const side = sideOrder(g)[0];
+    const cands = allowedSides(g);   // 세로배근 → ['left','right'] / 가로배근 → ['top','bottom']
+    const dist = { left: g.cx - bbox.minX, right: bbox.maxX - g.cx, top: bbox.maxY - g.cy, bottom: g.cy - bbox.minY };
+    let pick = null;
+    for (const s of cands) {
+      let bestF = null, bestMk = null, bestCl = null;
+      for (const f of fracCands(g)) {
+        const mk = markersOnBars(g, f);
+        const cl = clashOf(s, mk);
+        if (!bestCl || (cl.line * 800 + cl.band * 250) < (bestCl.line * 800 + bestCl.band * 250)) { bestCl = cl; bestF = f; bestMk = mk; }
+        if (!cl.line && !cl.band) break;   // 충돌 없는 비율을 찾았으면 더 볼 필요 없다
+      }
+      const sc = dist[s] + sideLoad[s] * 140 + bestCl.line * 800 + bestCl.band * 250;
+      if (!pick || sc < pick.sc) pick = { side: s, sc: sc, f: bestF, mk: bestMk };
+    }
+    const side = pick.side, mk = pick.mk;
     sideLoad[side]++;
-    queue.push({ g: g, label: label, tw: tw, side: side, mk: markersOnBars(g, side) });
+    for (const m of mk) sideAlongs[side].push(alongOf(side, m));
+    queue.push({ g: g, label: label, tw: tw, side: side, mk: mk });
   }
 
-  // ---- 2) 모선(버스 라인) 레인 — 같은 변의 NO마다 한 줄씩, 110mm 간격으로 바깥으로 ----
+  // ---- 2) 모선(버스 라인) 레인 — 같은 변의 NO마다 한 줄씩, 70mm 간격으로 바깥으로 ----
   const sideCount = { top: 0, bottom: 0, left: 0, right: 0 };
-  queue.forEach(q => { q.lane = sideCount[q.side]++; });
   const busCoordOf = (side, lane) => {
     const off = CALL_BUS_OFF + lane * CALL_BUS_LANE;
     return side === 'top' ? bbox.maxY + off : side === 'bottom' ? bbox.minY - off
          : side === 'left' ? bbox.minX - off : bbox.maxX + off;
   };
+  queue.forEach(q => { q.lane = sideCount[q.side]++; q.busC = busCoordOf(q.side, q.lane); });
   // 큰 원은 그 변의 가장 바깥 모선보다 더 바깥에서 시작한다
   const innerEdgeOf = side => {
     const n = sideCount[side];
@@ -2085,63 +2144,48 @@ function layoutZoneCallouts(zGroups, bbox, suffix, zMeta){
     return Math.max(CALL_DIST, outerBus + R + 40);
   };
 
-  // ---- 3) 인출선(마커 → 모선) 좌표가 다른 NO와 겹치면 ±30·60… 으로 비킨다 ----
+  // ---- 3) 인출선(마커 → 모선) 좌표 — 다른 NO와 같은 자리면 ±30·60… 으로 비킨다 (스텁은 그때만) ----
   const usedDrops = { top: [], bottom: [], left: [], right: [] };
   function chooseDrops(q){
-    const side = q.side, vs = isV(side), prev = usedDrops[side];
-    return q.mk.map(m => {
-      const v = vs ? m.x : m.y;
+    const side = q.side, prev = usedDrops[side], own = [], out = [];
+    for (const m of q.mk) {
+      const v = alongOf(side, m);
+      const twin = own.find(u => Math.abs(u - v) < 0.5);
+      if (twin !== undefined) { out.push({ coord: twin, off: 0 }); continue; }   // 같은 NO 안 같은 자리 → 한 줄로 이어짐
+      let c = Math.round(v * 100) / 100;
       for (const o of CALL_DROP_OFFS) {
-        const c = Math.round((v + o) * 100) / 100;
-        if (!prev.some(u => Math.abs(u - c) < 44)) return { coord: c, off: o };
+        const t = Math.round((v + o) * 100) / 100;
+        if (!prev.some(u => Math.abs(u - t) < CALL_HIT_A)) { c = t; break; }
       }
-      return { coord: Math.round(v * 100) / 100, off: 0 };
-    });
+      own.push(c);
+      out.push({ coord: c, off: c - v });
+    }
+    return out;
   }
 
-  // ---- 4) 지시선: 마커 → (짧은 스텁) → 인출선 → 모선 → 큰 원 ----
+  // ---- 4) 지시선: 마커 → 인출선 → (모선) → 큰 원. 스텁 없는 A를 먼저, 비켜야 할 때만 B ----
   function buildLeader(q, cx, cy, drops){
-    const side = q.side, vs = isV(side), busC = busCoordOf(side, q.lane);
-    const segs = [];
-    if (vs) {
-      for (let i = 0; i < q.mk.length; i++) {
-        const m = q.mk[i], dx = drops[i].coord;
-        if (Math.abs(dx - m.x) > 0.5) segs.push([m.x, m.y, dx, m.y]);
-        segs.push([dx, m.y, dx, busC]);
-      }
-      const xs = drops.map(d => d.coord).concat([cx]);
-      const bx0 = Math.min.apply(null, xs), bx1 = Math.max.apply(null, xs);
-      const bus = (bx1 - bx0 > 0.5) ? [bx0, busC, bx1, busC] : null;
-      if (bus) segs.push(bus);
-      const sign = cy > busC ? 1 : -1;
-      segs.push([cx, busC, cx, cy - sign * R]);
-      return { segs: segs, bus: bus };
-    }
-    for (let i = 0; i < q.mk.length; i++) {
-      const m = q.mk[i], dy = drops[i].coord;
-      if (Math.abs(dy - m.y) > 0.5) segs.push([m.x, m.y, m.x, dy]);
-      segs.push([m.x, dy, busC, dy]);
-    }
-    const ys = drops.map(d => d.coord).concat([cy]);
-    const by0 = Math.min.apply(null, ys), by1 = Math.max.apply(null, ys);
-    const bus = (by1 - by0 > 0.5) ? [busC, by0, busC, by1] : null;
-    if (bus) segs.push(bus);
-    const sign = cx > busC ? 1 : -1;
-    segs.push([busC, cy, cx - sign * R, cy]);
-    return { segs: segs, bus: bus };
+    const stub = drops.some(d => Math.abs(d.off) > 0.5);
+    const lead = stub ? routeSegsB(q.side, cx, cy, q.mk, drops, q.busC)
+                      : routeSegsA(q.side, cx, cy, q.mk, drops, q.busC);
+    lead.stub = stub;
+    return lead;
   }
 
-  // ---- 5) 원 자리 찾기 + 배치 ----
+  // ---- 5) 원 자리 찾기 + 배치 ---- (큰 원은 인출선 좌표와 같은 축에 놓아 직선 1개로 닿게 우선 배치)
   for (const q of queue) {
     const g = q.g, side = q.side, vs = isV(side), tw = q.tw;
     const drops = chooseDrops(q);
-    const aVals = q.mk.map(m => vs ? m.x : m.y);
-    const anchorA = aVals.reduce((s, v) => s + v, 0) / aVals.length;
+    const coords = [];
+    for (const d of drops) if (!coords.some(u => Math.abs(u - d.coord) < 0.5)) coords.push(d.coord);
+    coords.sort((a, b) => a - b);
+    const anchorA = coords.length % 2 ? coords[(coords.length - 1) / 2]
+                                      : (coords[coords.length / 2 - 1] + coords[coords.length / 2]) / 2;
     const lo0 = vs ? bbox.minX : bbox.minY, hi0 = vs ? bbox.maxX : bbox.maxY;
     const baseA = clamp(anchorA, lo0, hi0);
     const lo = lo0 - 800, hi = hi0 + 800;
     const innerE = innerEdgeOf(side);
-    const cand = [baseA];
+    const cand = [baseA].concat(coords.length > 1 ? coords : []);
     for (let j = 1; j <= 18; j++) cand.push(baseA + j * CALL_SLIDE, baseA - j * CALL_SLIDE);
     for (const b of placedRects) {
       if (vs) cand.push(b.x1 + R + 25 + 2, b.x0 - (R + 30 + tw + 25) - 2);
