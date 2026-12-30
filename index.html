@@ -2076,10 +2076,16 @@ function layoutZoneCallouts(zGroups, bbox, suffix, zMeta){
   const rectOf = (cx, cy, tw, side) => (side === 'left'
     ? { x0: cx - R - 30 - tw - 25, x1: cx + R + 25, y0: cy - R - 25, y1: cy + R + 25 }
     : { x0: cx - R - 25, x1: cx + R + 30 + tw + 25, y0: cy - R - 25, y1: cy + R + 25 });
-  const placedRects = [];   // 이미 놓은 원·글자
+  // 충돌 검사는 원(큰 원 R + 최소 여유)끼리만 본다 — 글자 라벨 겹침은 허용하고,
+  // 글자 때문에 원을 옆으로 밀어 지시선을 꺾지 않는다 (직선 최우선)
+  const CIRCLE_PAD = 20;    // 원끼리 최소 여유
+  const placedCircles = []; // 이미 놓은 NO 원 (원끼리 충돌 검사용 상자)
+  const placedSolids = [];  // 지시선이 다른 원을 가로지르지 않는지 검사할 때 쓰는 원 상자(여유 5)
+  const placedCenters = []; // 이미 놓은 원 중심 (옆 밀기 최후 수단 후보용)
   const occupied = [inflate({ x0: bbox.minX, y0: bbox.minY, x1: bbox.maxX, y1: bbox.maxY }, 45)];   // 이 구역 본체만 비켜 놓는다 (표는 다 그린 뒤 오른쪽으로)
-  const hitsAll = a => occupied.some(b => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0)
-                    || placedRects.some(b => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0);
+  const boxHits = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+  const circleBox = (cx, cy) => ({ x0: cx - R - CIRCLE_PAD, y0: cy - R - CIRCLE_PAD, x1: cx + R + CIRCLE_PAD, y1: cy + R + CIRCLE_PAD });
+  const hitsAll = a => occupied.some(b => boxHits(a, b)) || placedCircles.some(b => boxHits(a, b));
   const isV = side => (side === 'top' || side === 'bottom');   // 위/아래 변 = 세로 지시선(가로배근)
 
   // ---- 1) 변 배정: 세로배근은 좌/우, 가로배근은 위/아래 중에서 고른다 ----
@@ -2172,7 +2178,7 @@ function layoutZoneCallouts(zGroups, bbox, suffix, zMeta){
     return lead;
   }
 
-  // ---- 5) 원 자리 찾기 + 배치 ---- (큰 원은 인출선 좌표와 같은 축에 놓아 직선 1개로 닿게 우선 배치)
+  // ---- 5) 원 자리 찾기 + 배치 ---- (직선 최우선: 인출선 축 위에서, 원이 겹치면 옆이 아니라 바깥 줄로 직선 연장)
   for (const q of queue) {
     const g = q.g, side = q.side, vs = isV(side), tw = q.tw;
     const drops = chooseDrops(q);
@@ -2185,48 +2191,66 @@ function layoutZoneCallouts(zGroups, bbox, suffix, zMeta){
     const baseA = clamp(anchorA, lo0, hi0);
     const lo = lo0 - 800, hi = hi0 + 800;
     const innerE = innerEdgeOf(side);
-    const cand = [baseA].concat(coords.length > 1 ? coords : []);
-    for (let j = 1; j <= 18; j++) cand.push(baseA + j * CALL_SLIDE, baseA - j * CALL_SLIDE);
-    for (const b of placedRects) {
-      if (vs) cand.push(b.x1 + R + 25 + 2, b.x0 - (R + 30 + tw + 25) - 2);
-      else cand.push(b.y1 + R + 25 + 2, b.y0 - (R + 25) - 2);
-    }
-    const seen = new Set(), list = [];
-    for (const v of cand) {
+    const mkPos = (a, k) => {
+      const off = innerE + R + k * CALL_STEP;
+      if (side === 'top') return { cx: a, cy: bbox.maxY + off };
+      if (side === 'bottom') return { cx: a, cy: bbox.minY - off };
+      if (side === 'left') return { cx: bbox.minX - off, cy: a };
+      return { cx: bbox.maxX + off, cy: a };
+    };
+    const tryPos = (a, k) => {
+      const p = mkPos(a, k);
+      if (hitsAll(circleBox(p.cx, p.cy))) return null;
+      const lead = buildLeader(q, p.cx, p.cy, drops);
+      if (!lead.segs.every(sg => !segHitsRects(sg, placedSolids, 1))) return null;
+      return { cx: p.cx, cy: p.cy, rect: rectOf(p.cx, p.cy, tw, side), lead: lead };
+    };
+    // 5-1) 직선 자리(인출선 좌표 축) — 원이 겹치면 같은 축 그대로 바깥 줄(CALL_STEP)로 연장
+    const axialSeen = new Set(), axial = [];
+    for (const v of [baseA].concat(coords.length > 1 ? coords : [])) {
       const a = Math.round(v * 100) / 100;
-      if (a < lo || a > hi || seen.has(a)) continue;
-      seen.add(a); list.push(a);
+      if (a < lo || a > hi || axialSeen.has(a)) continue;
+      axialSeen.add(a); axial.push(a);
     }
-    list.sort((p, q2) => Math.abs(p - baseA) - Math.abs(q2 - baseA));
+    axial.sort((p, q2) => Math.abs(p - baseA) - Math.abs(q2 - baseA));
     let chosen = null;
     for (let k = 0; k <= 18 && !chosen; k++) {
-      for (const a of list) {
-        if (k > 0 && Math.abs(a - baseA) < 1) continue;
-        const off = innerE + R + k * CALL_STEP;
-        let cx, cy;
-        if (side === 'top') { cx = a; cy = bbox.maxY + off; }
-        else if (side === 'bottom') { cx = a; cy = bbox.minY - off; }
-        else if (side === 'left') { cx = bbox.minX - off; cy = a; }
-        else { cx = bbox.maxX + off; cy = a; }
-        const rect = rectOf(cx, cy, tw, side);
-        if (hitsAll(rect)) continue;
-        const lead = buildLeader(q, cx, cy, drops);
-        if (!lead.segs.every(sg => !segHitsRects(sg, placedRects, 1))) continue;
-        chosen = { cx: cx, cy: cy, rect: rect, lead: lead };
-        break;
+      for (const a of axial) {
+        chosen = tryPos(a, k);
+        if (chosen) break;
+      }
+    }
+    // 5-2) 최후 수단 — 같은 축 바깥 줄로도 원을 피할 수 없을 때만 옆으로 민다 (꺾임 감수)
+    if (!chosen) {
+      const slide = [];
+      for (let j = 1; j <= 18; j++) slide.push(baseA + j * CALL_SLIDE, baseA - j * CALL_SLIDE);
+      for (const c of placedCenters) {
+        const d = 2 * (R + CIRCLE_PAD) + 4;
+        if (vs) slide.push(c.cx + d, c.cx - d);
+        else slide.push(c.cy + d, c.cy - d);
+      }
+      const seen = new Set(), list = [];
+      for (const v of slide) {
+        const a = Math.round(v * 100) / 100;
+        if (a < lo || a > hi || seen.has(a)) continue;
+        seen.add(a); list.push(a);
+      }
+      list.sort((p, q2) => Math.abs(p - baseA) - Math.abs(q2 - baseA));
+      for (let k = 0; k <= 18 && !chosen; k++) {
+        for (const a of list) {
+          chosen = tryPos(a, k);
+          if (chosen) break;
+        }
       }
     }
     if (!chosen) {
-      const off = innerE + R + 16 * CALL_STEP;
-      let cx, cy;
-      if (side === 'top') { cx = baseA; cy = bbox.maxY + off; }
-      else if (side === 'bottom') { cx = baseA; cy = bbox.minY - off; }
-      else if (side === 'left') { cx = bbox.minX - off; cy = baseA; }
-      else { cx = bbox.maxX + off; cy = baseA; }
-      chosen = { cx: cx, cy: cy, rect: rectOf(cx, cy, tw, side), lead: buildLeader(q, cx, cy, drops) };
+      const base = mkPos(baseA, 16);
+      chosen = { cx: base.cx, cy: base.cy, rect: rectOf(base.cx, base.cy, tw, side), lead: buildLeader(q, base.cx, base.cy, drops) };
     }
     const cx = chosen.cx, cy = chosen.cy, rect = chosen.rect;
-    placedRects.push(rect);
+    placedCircles.push(circleBox(cx, cy));
+    placedSolids.push({ x0: cx - R - 5, y0: cy - R - 5, x1: cx + R + 5, y1: cy + R + 5 });
+    placedCenters.push({ cx: cx, cy: cy });
     for (const d of drops) if (!usedDrops[side].some(u => Math.abs(u - d.coord) < 0.01)) usedDrops[side].push(d.coord);
     ext.minX = Math.min(ext.minX, rect.x0); ext.maxX = Math.max(ext.maxX, rect.x1);
     ext.minY = Math.min(ext.minY, rect.y0); ext.maxY = Math.max(ext.maxY, rect.y1);
