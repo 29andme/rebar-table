@@ -356,7 +356,7 @@ table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
   #hookList .hook-row .locbtn{ flex:none; min-height:20px; padding:0 5px; margin-left:0; font-size:10.5px; border-radius:6px; }
   #hookList .hook-row .abody{ display:flex; align-items:center; flex-wrap:nowrap; gap:3px; flex:none; }
   #hookList .hook-row .seg{ flex:none; width:auto; padding:2px; border-radius:7px; gap:1px; }
-  #hookList .hook-row .seg .seg-btn{ min-height:20px; font-size:10.5px; padding:0 4px; border-radius:5px; }
+  #hookList .hook-row .seg .seg-btn{ flex:0 0 auto; min-height:20px; font-size:10.5px; padding:0 4px; border-radius:5px; }
   #hookList .hook-row .acalc{ margin:0; font-size:10px; white-space:nowrap; flex:none; }
   #hookList .hook-row .main-tag{ font-size:10.5px; }
   #hookList .hook-row.main-row{ padding:4px 8px; }
@@ -365,6 +365,7 @@ table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
 }
 @media (max-width: 899px){
   #hookList .hook-row .seg-btn .dir-short{ display:none; }
+  #hookList .hook-row .seg .seg-btn{ flex:0 0 auto; }
 }
 /* ---- 데스크톱: 1·2·3 과 4 미리보기는 화면에 고정, 5 보강근·갈고리 목록만 내부 스크롤 ---- */
 @media (min-width: 900px){
@@ -444,7 +445,9 @@ table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
   #hookList .hook-row:not(.main-row) .acalc{ grid-column:2; justify-self:end; align-self:center; font-size:9.5px; }
   #hookList .hook-row.main-row .main-tag{ grid-column:2; justify-self:end; }
   #hookList .hook-row .seg{ padding:1px; gap:1px; }
-  #hookList .hook-row .seg .seg-btn{ min-height:19px; padding:0 3px; font-size:10px; }
+  #hookList .hook-row .seg .seg-btn{ flex:0 0 auto; min-height:19px; padding:0 1.5px; font-size:9.5px; border-radius:5px; background:var(--card); color:var(--quiet); box-shadow:none; }
+  #hookList .hook-row .seg .seg-btn.on{ background:var(--key); color:var(--on-key); box-shadow:none; }
+  #hookList .hook-row:not(.main-row) .acalc{ font-size:9px; }
 }
 </style>
 </head>
@@ -686,13 +689,14 @@ const CALL_WF = 0.7;
 const CALL_STYLE = '-SJ-GHS';
 const L_CALL = '-DY-지시선';
 const L_CALLTXT = '-DY-TEX-BAR';
-const CALL_DIST = 180;       // 도면 바운딩 박스 안쪽 여백 → 첫 줄 원까지의 최소 거리 (기존 300 → 지시선을 짧게)
-const CALL_STEP = 190;       // 충돌 시 바깥 줄로 밀 때 간격
+const CALL_DIST = 200;       // PC SLAB 외곽선(없으면 철근 바운딩 박스) → 첫 줄 원 가장자리까지의 거리 (지시선은 여기까지만 뻗고 원·배근기호가 바로 나온다)
+const CALL_STEP = 190;       // 같은 축에서 원이 정면으로 겹칠 때 바깥 줄로 밀 때 간격
 const CALL_SLIDE = 200;      // 같은 줄에서 열으로 미는 간격
 const CALL_GAP = 40;         // 분배선 여유
 const CALL_MARK_R = 18;      // o 마커(해당 철근을 가리키는 작은 원) 반지름
-const CALL_BUS_OFF = 65;     // 도면 바운딩 박스 → 모선(버스 라인) 거리
-const CALL_BUS_LANE = 70;    // NO별 모선 레인 간격 (모선이 서로 겹치지 않게)
+const CALL_BUS_OFF = 65;     // PC SLAB 외곽선 → 첫 모선(버스 라인) 거리
+const CALL_BUS_LANE = 70;    // NO별 모선 레인 간격 최대값 (외곽선~200mm 띠 안에 들어가도록 레인 수가 많으면 좁힌다)
+const CALL_BUS_EDGE = 18;    // 가장 바깥 모선과 원 가장자리(200mm 선) 사이 여유
 const CALL_DROP_OFFS = [0, 30, -30, 60, -60, 90, -90];  // 같은 x/y로 인출선이 겹칠 때 NO별 오프셋
 // 배근넘버.dxf 원본 양식 색: 지시선/원은 BYLAYER(레이어 -DY-지시선 = 7), 글자는 3(초록)
 const CALL_LINE_COLOR = null;
@@ -714,10 +718,12 @@ const HOOK_CELL_TOP = 79.35; // 형태 영역 위 → NO 원 중심
 const HOOK_CELL_BOT = 420;   // NO 원 중심 → 칸 아래 끝
 const HOOK_AMT_DEFAULT = 125;
 const HOOK_BASE_195 = 320;   // 195 위로 갈고리 기본 직선 길이 — 양쪽 195 + 직선 320 + 보정 +60 = 770 (표양식 갈고리.dxf NO 41)
-const HOOK_BASE_UP = 320;    // 위로 꺾는 갈고리(195 위로 · 195+320+90) 공통 직선 길이
-const HOOK_AMT_UP = 195;     // 위로 꺾는 갈고리 한쪽 기본 길이
-const HOOK_AMT_UP90_R = 90;  // 195+320+90(90 위로) 오른쪽 갈고리 길이
+const HOOK_BASE_UP = 320;    // 위로 꺾는 갈고리(195↑195 · 195↑90 · 90↑90) 공통 직선 길이
+const HOOK_AMT_UP = 195;     // 위로 꺾는 갈고리 기본 팔 길이
+const HOOK_AMT_UP90_R = 90;  // 195↑90 오른쪽(90) 팔 길이 · 90↑90 양쪽 팔 길이
 const HOOK_DIRS = [125, 195, 90];
+// 위로 꺾는 3가지 조합 — [왼팔, 오른팔] (직선 320 고정, 끝마다 +30 보정)
+const HOOK_UP_PRESETS = [[195, 195], [195, 90], [90, 90]];
 
 /* 샘플: 보강근.dxf 양식 (레이어 'SHD13', LINE 37개, 각 540mm) */
 const SAMPLE_LINES = [
@@ -839,6 +845,15 @@ function colorCodeOf(rec){
   const n = parseInt(v.trim(), 10);
   return Number.isFinite(n) ? n : null;
 }
+/* 엔티티 유효 색(ACI): 엔티티 62 가 지정(BYLAYER 256·BYBLOCK 0·없음 제외)이면 그 색, 아니면 레이어 62 색 (없으면 7=흰색) */
+function effectiveAci(layer, colorCode){
+  let c = colorCode;
+  if (c === null || c === undefined || c === 256 || c === 0) c = state.layerColors ? state.layerColors.get(layer) : undefined;
+  if (c === null || c === undefined || !Number.isFinite(Number(c))) c = 7;
+  return Math.abs(Number(c));
+}
+/* 하늘색(시안) 계열 — AutoCAD ACI 4(Cyan) · 130~151 하늘/시안 파스텔 계열 */
+function isCyanAci(c){ c = Math.abs(Number(c)); return c === 4 || (c >= 130 && c <= 151); }
 function pointList(rec){
   const pts = []; let x = null;
   for (const [c, v] of rec.tags) {
@@ -1016,7 +1031,7 @@ function collectEntities(records){
         addBox(Math.min(x1,x2), Math.min(y1,y2), Math.max(x1,x2), Math.max(y1,y2));
         const did = pushDrawable({ t:'line', x1, y1, x2, y2, layer:layerOf(rec), color:colorCodeOf(rec) });
         const len = Math.hypot(x2-x1, y2-y1);
-        if (len > 1e-9) { entities.push({ type:t, layer:layerOf(rec), length:len, segs:[{ x1, y1, x2, y2, len }], dids:[did] }); counts.LINE++; }
+        if (len > 1e-9) { entities.push({ type:t, layer:layerOf(rec), length:len, segs:[{ x1, y1, x2, y2, len }], dids:[did], color:colorCodeOf(rec) }); counts.LINE++; }
       }
       i++;
     } else if (t === 'LWPOLYLINE') {
@@ -1027,7 +1042,7 @@ function collectEntities(records){
         let did = -1;
         if (verts.length) did = pushDrawable({ t:'poly', pts:verts.map(v => [v.x, v.y]), closed, layer:layerOf(rec), color:colorCodeOf(rec) });
         const len = polyLen(verts, closed);
-        if (len > 1e-9) { entities.push({ type:t, layer:layerOf(rec), length:len, segs:polySegs(verts, closed), dids:(did >= 0 ? [did] : []) }); counts.LWPOLYLINE++; }
+        if (len > 1e-9) { entities.push({ type:t, layer:layerOf(rec), length:len, segs:polySegs(verts, closed), dids:(did >= 0 ? [did] : []), color:colorCodeOf(rec) }); counts.LWPOLYLINE++; }
       }
       i++;
     } else if (t === 'POLYLINE') {
@@ -1044,7 +1059,7 @@ function collectEntities(records){
         for (const v of verts) addBox(v.x, v.y, v.x, v.y);
         const did = pushDrawable({ t:'poly', pts:verts.map(v => [v.x, v.y]), closed, layer:layerOf(rec), color:colorCodeOf(rec) });
         const len = polyLen(verts, closed);
-        if (len > 1e-9) { entities.push({ type:t, layer:layerOf(rec), length:len, segs:polySegs(verts, closed), dids:[did] }); counts.POLYLINE++; }
+        if (len > 1e-9) { entities.push({ type:t, layer:layerOf(rec), length:len, segs:polySegs(verts, closed), dids:[did], color:colorCodeOf(rec) }); counts.POLYLINE++; }
       }
       i = j;
     } else if (t === 'ARC') {
@@ -1057,7 +1072,7 @@ function collectEntities(records){
         if (len > 1e-9) {
           const r1 = a1 * Math.PI / 180, r2 = a2 * Math.PI / 180;
           const seg = { x1: cx + r*Math.cos(r1), y1: cy + r*Math.sin(r1), x2: cx + r*Math.cos(r2), y2: cy + r*Math.sin(r2), len };
-          entities.push({ type:t, layer:layerOf(rec), length:len, segs:[seg], dids:[did] });
+          entities.push({ type:t, layer:layerOf(rec), length:len, segs:[seg], dids:[did], color:colorCodeOf(rec) });
           counts.ARC++;
         }
       }
@@ -1344,19 +1359,22 @@ function computeModel(){
     r.hookAmt = hk.amt; r.hookDir = hk.dir; r.hookEnds = hk.ends;
     r.hookRightAmt = (hk.dir === 90) ? hk.rAmt : hk.amt;   // 오른쪽 갈고리 길이 (90 위로는 90)
     r.hookOn = (hk.ends > 0 && hk.amt > 0);
-    // 위로 꺾는 갈고리(195 위로 · 195+320+90)는 직선 320 고정 — 195 위로는 195+320+195+60=770, 90 위로는 195+320+90+60=665
-    r.baseOverride = (r.hookOn && upDir) ? (hk.baseOverride || HOOK_BASE_UP) : 0;
+    // 양쪽 위로 갈고리(195↑195 · 195↑90 · 90↑90)는 직선 320 고정
+    // 195↑195 = 195+320+195+60 = 770, 195↑90 = 195+320+90+60 = 665, 90↑90 = 90+320+90+60 = 560
+    // 한쪽 위로 갈고리(형상추가.dxf)는 직선이 도면마다 달라 도면에서 잰 직선 길이(r.baseLen)를 그대로 쓴다
+    const upBoth = upDir && hk.ends === 2;
+    r.baseOverride = (r.hookOn && upBoth) ? (hk.baseOverride || HOOK_BASE_UP) : 0;
     r.straightLen = r.baseOverride > 0 ? r.baseOverride : r.baseLen;   // 표·형태 칸·CSV에 쓰는 직선 길이
-    // 표양식 갈고리.dxf 보정: 125 아래로는 끝마다 -30, 위로(195·90)는 끝마다 +30
-    // (125 한쪽 125-30=+95, 125 양쪽 250-60=+190, 195 한쪽 195+30=+225, 195 양쪽 390+60=+450, 195+90 양쪽 285+60=+345)
-    const std90 = hk.dir === 90 && hk.amt === HOOK_AMT_UP && hk.rAmt === HOOK_AMT_UP90_R;   // 195+320+90 기본값
+    // 표양식 갈고리.dxf 보정: 125 아래로는 끝마다 -30, 위로(195↑195·195↑90·90↑90·한쪽 위로)는 끝마다 +30
+    // (125 한쪽 125-30=+95, 125 양쪽 250-60=+190, 195 한쪽 195+30=+225, 195↑195 390+60=+450, 195↑90 285+60=+345, 90↑90 180+60=+240)
+    const std90 = hk.dir === 90 && HOOK_UP_PRESETS.some(pr => pr[0] === hk.amt && pr[1] === hk.rAmt);   // 195↑90 · 90↑90 기본값
     r.hookCorrPerEnd = (r.hookOn && (std90 || hk.amt === hk.dir)) ? (upDir ? 30 : -30) : 0;   // 직접 입력한 길이는 보정 없음
-    r.hookNominal = !r.hookOn ? 0 : (hk.dir === 90
-      ? Math.round((hk.amt + hk.rAmt) * 100) / 100                                     // 195 + 90 = 285
-      : Math.round(hk.amt * hk.ends * 100) / 100);                                      // 도면 형상 그대로의 길이(125·195)
+    r.hookNominal = !r.hookOn ? 0 : (hk.dir === 90 && hk.ends === 2
+      ? Math.round((hk.amt + hk.rAmt) * 100) / 100                                     // 195+90 = 285 · 90+90 = 180 (양쪽)
+      : Math.round(hk.amt * hk.ends * 100) / 100);                                      // 도면 형상 그대로의 길이(125·195·한쪽 위로)
     r.hookCorr = Math.round(r.hookCorrPerEnd * hk.ends * 100) / 100;                          // 보정 합계(-30/-60/+30/+60)
     r.hookTotal = Math.round((r.hookNominal + r.hookCorr) * 100) / 100;                       // 실제 합산 길이
-    r.len = r.straightLen + r.anchor + r.hookTotal;   // 직선(위로 갈고리는 320) + 앵커(절곡) + 갈고리 길이 합산
+    r.len = r.straightLen + r.anchor + r.hookTotal;   // 직선(양쪽 위로는 320 고정, 그 외 도면 측정) + 앵커(절곡) + 갈고리 길이 합산
     r.sub = r.len * r.count / 1000;
   });
 
@@ -1410,12 +1428,15 @@ function setHookCfg(row, patch){
   next.dir = (next.dir === 195 || next.dir === 90) ? next.dir : 125;
   next.ends = [0, 1, 2].includes(next.ends) ? next.ends : 0;
   next.rAmt = Math.round(Math.max(0, Math.min(9999, Number(next.rAmt) || 0)) * 100) / 100;
-  // 195+320+90(90 위로)은 양쪽 전용 — 한쪽/없음으로 바꾸면 일반 195 위로로 돌아간다
-  if (next.dir === 90 && (next.ends !== 2 || !next.rAmt)) next.dir = 195;
+  // 195↑90(왼 195·오 90)은 양쪽 전용 — 한쪽/없음으로 바꾸면 195 팔 하나(195↑195 한쪽)로 돌아간다.
+  // 90↑90(양 90)은 한쪽으로 바꾸어도 90 팔 하나만 위로 꺾는다.
+  if (next.dir === 90 && next.amt === HOOK_AMT_UP && next.ends !== 2) { next.dir = 195; next.rAmt = 0; }
+  if (next.dir === 90 && !next.rAmt) next.rAmt = HOOK_AMT_UP90_R;
   if (next.dir !== 90) next.rAmt = 0;
-  const upDir = next.dir === 195 || next.dir === 90;
-  // 위로 갈고리가 켜져 있으면 직선은 무조건 320(overrideBase). 125 아래로·없음이면 해제되어 도면 측정 직선 길이로 돌아간다.
-  next.baseOverride = (upDir && next.ends > 0) ? (Number(next.baseOverride) > 0 ? next.baseOverride : HOOK_BASE_UP) : 0;
+  // 양쪽 위로 갈고리(195↑195 · 195↑90 · 90↑90)만 직선 320 고정.
+  // 한쪽 위로·125 아래로·없음은 도면에서 잰 직선 길이(baseLen)를 그대로 쓴다.
+  const upBoth = (next.dir === 195 || next.dir === 90) && next.ends === 2;
+  next.baseOverride = upBoth ? (Number(next.baseOverride) > 0 ? next.baseOverride : HOOK_BASE_UP) : 0;
   state.hooks[row.key] = next;
 }
 function hookSignature(model){
@@ -1498,19 +1519,25 @@ function renderHookList(model){
 
     const segDir = document.createElement('div'); segDir.className = 'seg';
     segDir.setAttribute('role', 'group'); segDir.setAttribute('aria-label', 'NO ' + r.no + ' 갈고리 방향');
-    for (const [v, lab, lab2] of [['125', '125 아래로', '125↓'], ['195', '195 위로', '195↑'], ['90', '90 위로', '90↑']]) {
+    for (const [v, lab, lab2, pair] of [['125', '125 아래로', '125↓', ''], ['195', '195↑195', '195↑195', '195-195'], ['90', '195↑90', '195↑90', '195-90'], ['90', '90↑90', '90↑90', '90-90']]) {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'seg-btn'; b.dataset.dir = v;
-      b.title = v === '90' ? '90 위로 · 195+320+90 (보정 +60)' : lab;
+      if (pair) b.dataset.pair = pair;
+      b.title = v === '90'
+        ? (pair === '90-90' ? '90↑90 · 90+320+90 (보정 +60) — 직선 320 고정' : '195↑90 · 195+320+90 (보정 +60) — 직선 320 고정')
+        : (v === '195' ? '195↑195 · 195+320+195 (보정 +60) — 직선 320 고정' : lab);
       const s1 = document.createElement('span'); s1.className = 'dir-long'; s1.textContent = lab;
       const s2 = document.createElement('span'); s2.className = 'dir-short'; s2.textContent = lab2;
       b.appendChild(s1); b.appendChild(s2);
       b.addEventListener('click', () => {
         const dv = Number(v);
-        if (dv === 90) {
-          // 90 위로 = 양쪽 자동 · 한쪽 195 + 직선 320 + 다른 쪽 90 + 보정 60 = 665mm
+        if (dv === 90 && pair === '90-90') {
+          // 90↑90 = 양쪽 자동 · 90 + 직선 320 + 90 + 보정 60 = 560mm
+          setHookCfg(r, { dir: 90, amt: HOOK_AMT_UP90_R, rAmt: HOOK_AMT_UP90_R, ends: 2 });
+        } else if (dv === 90) {
+          // 195↑90 = 양쪽 자동 · 왼쪽 195 + 직선 320 + 오른쪽 90 + 보정 60 = 665mm
           setHookCfg(r, { dir: 90, amt: HOOK_AMT_UP, rAmt: HOOK_AMT_UP90_R, ends: 2 });
         } else if (dv === 195) {
-          // 195 위로 = 양쪽 자동 · 직선 320 기본 → 195 + 320 + 195 + 보정 60 = 770mm
+          // 195↑195 = 양쪽 자동 · 직선 320 기본 → 195 + 320 + 195 + 보정 60 = 770mm
           setHookCfg(r, { dir: 195, amt: HOOK_AMT_UP, rAmt: 0, ends: 2 });
         } else {
           setHookCfg(r, { dir: 125, amt: HOOK_AMT_DEFAULT, rAmt: 0 });
@@ -1539,7 +1566,16 @@ function updateHookRows(model){
     if (!r) continue;
     row.dataset.kind = r.layerKind;
     row.querySelectorAll('.seg-btn[data-ends]').forEach(b => b.classList.toggle('on', Number(b.dataset.ends) === r.hookEnds && (Number(b.dataset.ends) === 0 || r.hookOn)));
-    row.querySelectorAll('.seg-btn[data-dir]').forEach(b => b.classList.toggle('on', Number(b.dataset.dir) === r.hookDir));
+    row.querySelectorAll('.seg-btn[data-dir]').forEach(b => {
+      let on;
+      if (b.dataset.pair) {
+        const pr = b.dataset.pair.split('-').map(Number);   // [왼팔, 오른팔] — 195↑90 과 90↑90 을 가른다
+        on = Number(b.dataset.dir) === r.hookDir && r.hookAmt === pr[0] && r.hookRightAmt === pr[1];
+      } else {
+        on = Number(b.dataset.dir) === r.hookDir;
+      }
+      b.classList.toggle('on', on);
+    });
     const calc = row.querySelector('.acalc');
     if (!calc) {   // 일반 철근 행은 계산식 칸이 없다
       if (r.layerKind === 'main') {
@@ -1548,11 +1584,13 @@ function updateHookRows(model){
       }
     } else if (r.hookOn) {
       let expr;
-      if (r.hookDir === 90) {
-        // 90 위로: 왼쪽 195 + 직선 320 + 오른쪽 90 + 보정 +60 = 665 mm
+      if (r.hookDir === 90 && r.hookEnds === 2) {
+        // 195↑90: 왼쪽 195 + 직선 320 + 오른쪽 90 + 보정 +60 = 665 mm
+        // 90↑90: 왼쪽 90 + 직선 320 + 오른쪽 90 + 보정 +60 = 560 mm
         expr = numStr(r.hookAmt) + ' + ' + numStr(r.straightLen) + ' + ' + numStr(r.hookRightAmt);
         if (r.anchor > 0) expr += ' + ' + numStr(r.anchor);
       } else {
+        // 195↑195·한쪽 위로: 도면 직선 + 팔(195 또는 90) + (양쪽이면 ×2) + 보정
         expr = String(r.straightLen);
         if (r.anchor > 0) expr += ' + ' + numStr(r.anchor);
         expr += ' + ' + numStr(r.hookAmt) + (r.hookEnds === 2 ? '×2' : '');
@@ -1709,6 +1747,7 @@ function buildGroups(model){
       if (!buckets.has(row.no)) buckets.set(row.no, { row: row, items: [] });
       buckets.get(row.no).items.push({
         x1: sg.x1, y1: sg.y1, x2: sg.x2, y2: sg.y2, vertical: vertical, layer: e.layer,
+        color: effectiveAci(e.layer, e.color),
         dids: e.dids || [],
         a: vertical ? (sg.x1 + sg.x2) / 2 : (sg.y1 + sg.y2) / 2,
         i0: vertical ? Math.min(sg.y1, sg.y2) : Math.min(sg.x1, sg.x2),
@@ -1842,6 +1881,7 @@ function buildZones(groups){
       zg.count = zg.items.length;
       zg.spacing = rowSpacing(zg.items);
       zg.cx = (zg.minX + zg.maxX) / 2; zg.cy = (zg.minY + zg.maxY) / 2;
+      zg.cyanOnly = zg.items.length > 0 && zg.items.every(it => isCyanAci(it.color));   // 하늘색 보강근만 (B)/(T) 생략
       return zg;
     });
     z.count = z.recs.length;
@@ -1935,6 +1975,38 @@ function resolveZoneDefs(zones, singlePos){
 function zoneBboxWithDrawables(zones, zi){
   const z = zones[zi];
   return { minX: z.minX, minY: z.minY, maxX: z.maxX, maxY: z.maxY };
+}
+/* ---- PC SLAB 외곽선 박스 — 지시선은 이 외곽선에서 200mm 떨어진 선까지만 뻗는다 ---- */
+function isPcSlabLayer(name){
+  return String(name || '').toLowerCase().replace(/\s+/g, '').includes('pcslab');   // '0. PC SLAB' · 'PCSLAB' · 'pc slab' 모두
+}
+/* 그리기 도형(선·폴리선·원·호·솔리드) 하나의 박스 — 글자는 외곽선으로 보지 않는다 */
+function geomDrawableBox(d){
+  if (!d) return null;
+  if (d.t === 'line') return { minX: Math.min(d.x1, d.x2), minY: Math.min(d.y1, d.y2), maxX: Math.max(d.x1, d.x2), maxY: Math.max(d.y1, d.y2) };
+  if (d.t === 'poly' || d.t === 'solid') {
+    if (!d.pts || !d.pts.length) return null;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of d.pts) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+    return { minX: x0, minY: y0, maxX: x1, maxY: y1 };
+  }
+  if (d.t === 'arc' || d.t === 'circle') return { minX: d.cx - d.r, minY: d.cy - d.r, maxX: d.cx + d.r, maxY: d.cy + d.r };
+  return null;
+}
+/* 이 구역의 철근 박스 둘레에 걸치는 PC SLAB 외곽선 엔티티들의 합친 박스. PC SLAB 레이어가 없으면 null */
+function slabBoxForZone(zoneBox){
+  const pad = 120;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, n = 0;
+  for (const d of state.drawables) {
+    if (!isPcSlabLayer(d.layer)) continue;
+    const b = geomDrawableBox(d);
+    if (!b) continue;
+    if (b.maxX < zoneBox.minX - pad || b.minX > zoneBox.maxX + pad || b.maxY < zoneBox.minY - pad || b.minY > zoneBox.maxY + pad) continue;
+    n++;
+    if (b.minX < minX) minX = b.minX; if (b.minY < minY) minY = b.minY;
+    if (b.maxX > maxX) maxX = b.maxX; if (b.maxY > maxY) maxY = b.maxY;
+  }
+  return n ? { minX: minX, minY: minY, maxX: maxX, maxY: maxY } : null;
 }
 /* 선택된(체크된) 철근 레이어 선분들의 전체 바운딩 박스 */
 function rebarBboxOfGroups(groups){
@@ -2065,10 +2137,13 @@ function segHitsRects(sg, rects, pad){
   const y1 = Math.min(sg[1], sg[3]) - pad, y2 = Math.max(sg[1], sg[3]) + pad;
   return rects.some(b => x1 < b.x1 && x2 > b.x0 && y1 < b.y1 && y2 > b.y0);
 }
-/* 한 구역의 배근 넘버 배치 — 그 구역의 바운딩 박스 바깥 여백에만 지시선·넘버 원을 놓는다 */
-function layoutZoneCallouts(zGroups, bbox, suffix, zMeta){
+/* 한 구역의 배근 넘버 배치 — 이 구역의 바운딩 박스 바깥 여백에만 지시선·넘버 원을 놓는다.
+   slabBox(PC SLAB 외곽선 박스)가 있으면 원·배근기호는 그 외곽선에서 CALL_DIST(200mm) 떨어진 첫 줄에 바로 놓고
+   지시선(모선 포함)은 외곽선과 그 첫 줄 사이의 띠 안에서 끝난다. 없으면 철근 박스(bbox)를 기준으로 한다. */
+function layoutZoneCallouts(zGroups, bbox, suffix, zMeta, slabBox){
   const R = CALL_R, TH = CALL_TH, WF = CALL_WF, MK = CALL_MARK_R;
   const ext = { minX: bbox.minX, minY: bbox.minY, maxX: bbox.maxX, maxY: bbox.maxY };
+  const outBox = slabBox || bbox;   // 원·라벨이 놓이는 외곽선 박스(PC SLAB 우선)
   const callouts = [];
   const twOf = text => Math.max(60, text.length * TH * WF * 0.85);
   const inflate = (b, m) => ({ x0: b.x0 - m, y0: b.y0 - m, x1: b.x1 + m, y1: b.y1 + m });
@@ -2090,7 +2165,7 @@ function layoutZoneCallouts(zGroups, bbox, suffix, zMeta){
 
   // ---- 1) 변 배정: 세로배근은 좌/우, 가로배근은 위/아래 중에서 고른다 ----
   // 바운딩 박스 중심에서 가까운 쪽 + 이미 배정한 수(양쪽 부하 균형) + 지시선 자리 충돌을 함께 본다.
-  // 같은 변의 다른 NO와 인출선이 겹치면(44mm) 스텁이 생기고, 큰 원 자리가 180mm 안이면 원을 밀어야 해 꺾임이 생긴다
+  // 같은 변의 다른 NO와 인출선이 겹치면(44mm) 스텁이 생기고, 큰 원 자리가 좁으면 원을 밀어야 해 꺾임이 생긴다
   // → 마커 비율(30~70%)을 조금씩 옮겨 그 자리를 피한다(markersOnBars 분산).
   const sideLoad = { top: 0, bottom: 0, left: 0, right: 0 };
   const sideAlongs = { top: [], bottom: [], left: [], right: [] };   // 변마다 이미 배정한 인출선 좌표
@@ -2111,8 +2186,9 @@ function layoutZoneCallouts(zGroups, bbox, suffix, zMeta){
 
   const queue = [];
   for (const g of zGroups) {
-    // 보강근(ADDBAR·보강근)은 (B)/(T) 표기를 붙이지 않는다 — 일반 철근·갈고리만 구역 표기를 따른다
-    const posSuffix = g.layerKind === 'addbar' ? '' : suffix;
+    // 보강근 중에서도 도면상 하늘색(ACI 4 · 130~151)인 묶음만 (B)/(T) 표기를 생략한다.
+    // 하늘색이 아닌 보강근은 일반 철근·갈고리처럼 구역 표기((B)/(T))를 붙인다.
+    const posSuffix = (g.layerKind === 'addbar' && g.cyanOnly) ? '' : suffix;
     const label = g.count + '-' + g.spec + ((settings.autoSpacing && g.spacing) ? '@' + g.spacing : '') + posSuffix;
     const tw = twOf(label);
     const cands = allowedSides(g);   // 세로배근 → ['left','right'] / 가로배근 → ['top','bottom']
@@ -2135,20 +2211,23 @@ function layoutZoneCallouts(zGroups, bbox, suffix, zMeta){
     queue.push({ g: g, label: label, tw: tw, side: side, mk: mk });
   }
 
-  // ---- 2) 모선(버스 라인) 레인 — 같은 변의 NO마다 한 줄씩, 70mm 간격으로 바깥으로 ----
+  // ---- 2) 모선(버스 라인) 레인 — 같은 변의 NO마다 한 줄씩.
+  //   레인 수가 많아도 외곽선~200mm 띠 안에 다 들어가도록 간격을 좁힌다 (원은 200mm 첫 줄에 바로)
   const sideCount = { top: 0, bottom: 0, left: 0, right: 0 };
-  const busCoordOf = (side, lane) => {
-    const off = CALL_BUS_OFF + lane * CALL_BUS_LANE;
-    return side === 'top' ? bbox.maxY + off : side === 'bottom' ? bbox.minY - off
-         : side === 'left' ? bbox.minX - off : bbox.maxX + off;
-  };
-  queue.forEach(q => { q.lane = sideCount[q.side]++; q.busC = busCoordOf(q.side, q.lane); });
-  // 큰 원은 그 변의 가장 바깥 모선보다 더 바깥에서 시작한다
-  const innerEdgeOf = side => {
+  const busStepOf = side => {
     const n = sideCount[side];
-    const outerBus = CALL_BUS_OFF + Math.max(0, n - 1) * CALL_BUS_LANE;
-    return Math.max(CALL_DIST, outerBus + R + 40);
+    if (n <= 1) return CALL_BUS_LANE;
+    return Math.min(CALL_BUS_LANE, (CALL_DIST - CALL_BUS_EDGE - CALL_BUS_OFF) / (n - 1));
   };
+  const busCoordOf = (side, lane, step) => {
+    const off = CALL_BUS_OFF + lane * step;
+    return side === 'top' ? outBox.maxY + off : side === 'bottom' ? outBox.minY - off
+         : side === 'left' ? outBox.minX - off : outBox.maxX + off;
+  };
+  queue.forEach(q => { q.lane = sideCount[q.side]++; });
+  queue.forEach(q => { q.busC = busCoordOf(q.side, q.lane, busStepOf(q.side)); });
+  // 큰 원은 그 변의 모선 레인 수와 상관없이 외곽선에서 200mm 떨어진 첫 줄에서 시작한다
+  const innerEdgeOf = side => CALL_DIST;
 
   // ---- 3) 인출선(마커 → 모선) 좌표 — 다른 NO와 같은 자리면 ±30·60… 으로 비킨다 (스텁은 그때만) ----
   const usedDrops = { top: [], bottom: [], left: [], right: [] };
@@ -2193,10 +2272,10 @@ function layoutZoneCallouts(zGroups, bbox, suffix, zMeta){
     const innerE = innerEdgeOf(side);
     const mkPos = (a, k) => {
       const off = innerE + R + k * CALL_STEP;
-      if (side === 'top') return { cx: a, cy: bbox.maxY + off };
-      if (side === 'bottom') return { cx: a, cy: bbox.minY - off };
-      if (side === 'left') return { cx: bbox.minX - off, cy: a };
-      return { cx: bbox.maxX + off, cy: a };
+      if (side === 'top') return { cx: a, cy: outBox.maxY + off };
+      if (side === 'bottom') return { cx: a, cy: outBox.minY - off };
+      if (side === 'left') return { cx: outBox.minX - off, cy: a };
+      return { cx: outBox.maxX + off, cy: a };
     };
     const tryPos = (a, k) => {
       const p = mkPos(a, k);
@@ -2285,7 +2364,7 @@ function computeCallouts(model){
   // 표는 일단 도면 오른쪽으로 두고, 넘버·라벨까지 다 놓은 뒤 그 오른쪽 끝을 보고 다시 민다
   const iniTableX = Math.max(drawingBbox.maxX, drawingBbox.minX) + 1200;
   const ext = { minX: drawingBbox.minX, minY: drawingBbox.minY, maxX: drawingBbox.maxX, maxY: drawingBbox.maxY };
-  const result = { groups: [], callouts: [], zones: [], zoneBBoxes: [], zoneCount: 0, table: { x: iniTableX, y: drawingBbox.maxY - L.topY, W: L.Wtot, H: L.topY }, ext, callExt: null, bbox: drawingBbox, layout: L };
+  const result = { groups: [], callouts: [], zones: [], zoneBBoxes: [], slabBoxes: [], zoneCount: 0, table: { x: iniTableX, y: drawingBbox.maxY - L.topY, W: L.Wtot, H: L.topY }, ext, callExt: null, bbox: drawingBbox, layout: L };
   if (!settings.drawingNum) {
     ext.minX = Math.min(ext.minX, iniTableX); ext.maxX = Math.max(ext.maxX, iniTableX + L.Wtot);
     ext.minY = Math.min(ext.minY, drawingBbox.maxY - L.topY);
@@ -2311,8 +2390,11 @@ function computeCallouts(model){
     const z = zraw[zi], zd = zdefs[zi];
     const zb = multi ? zoneBboxWithDrawables(zraw, zi) : (rebarBbox || drawingBbox);
     result.zoneBBoxes.push(zb);
+    // PC SLAB 외곽선 박스 — 지시선·원 놓이는 기준. 도면에 PC SLAB 레이어가 없으면 철근 박스 그대로
+    const slabBox = slabBoxForZone(zb);
+    result.slabBoxes.push({ zone: zd.idx, hasSlab: !!slabBox, box: slabBox || zb });
     const suffixLabel = zd.pos === 'B' ? '(B)' : zd.pos === 'T' ? '(T)' : '';
-    const part = layoutZoneCallouts(z.groups, zb, suffixLabel, zd);
+    const part = layoutZoneCallouts(z.groups, zb, suffixLabel, zd, slabBox || zb);
     for (const c of part.callouts) result.callouts.push(c);
     ext.minX = Math.min(ext.minX, part.ext.minX); ext.maxX = Math.max(ext.maxX, part.ext.maxX);
     ext.minY = Math.min(ext.minY, part.ext.minY); ext.maxY = Math.max(ext.maxY, part.ext.maxY);
@@ -3257,15 +3339,18 @@ function hookCellPrims(row){
   const upDir = dir === 195 || dir === 90;
   if (upDir) {
     // 위로 꺾임 — 밑에 직선, 양 끝이 위로 꺾여 올라간다 (위쪽 팔은 양옆으로 수평)
-    // 195 위로는 양쪽 195, 90 위로(195+320+90)는 왼쪽 195 · 오른쪽 90(팔 길이를 90/195 비례로 짧게)
+    // 195↑195는 양쪽 195(80), 195↑90은 왼쪽 195(80) · 오른쪽 90(36.92), 90↑90은 양쪽 90(36.92) — 팔 길이를 90/195 비례로
     const seg = (x1, y1, x2, y2) => prims.push({ t:'line', x1:x1, y1:y1, x2:x2, y2:y2, layer:L_BAR });
     const arc = (cx, cy, r, a1, a2) => prims.push({ t:'arc', cx:cx, cy:cy, r:r, a1:a1, a2:a2, layer:L_BAR });
     const rAmt = dir === 90 ? (row.hookRightAmt || HOOK_AMT_UP90_R) : amt;
-    const rArmLen = dir === 90 ? 80 * rAmt / HOOK_AMT_UP : 80;   // 195 위로 오른쪽 팔은 80 그대로
+    const lArmLen = dir === 90 ? 80 * amt / HOOK_AMT_UP : 80;      // 195↑90 왼쪽은 80, 90↑90 왼쪽은 36.92
+    const rArmLen = dir === 90 ? 80 * rAmt / HOOK_AMT_UP : 80;     // 195↑90 오른쪽은 36.92, 195↑195 오른쪽은 80
+    const lArmEnd = 85.39 - lArmLen;
     const rArmEnd = 365.39 + rArmLen;
+    const lLblX = dir === 90 ? (lArmEnd + lArmLen / 2) : 45.4;
     const rLblX = dir === 90 ? (365.39 + rArmLen / 2) : 397.4;
     if (ends === 2) {
-      seg(5.39, -226.65, 85.39, -226.65);
+      seg(lArmEnd, -226.65, 85.39, -226.65);
       arc(85.39, -256.65, 30, 0, 90);
       seg(115.39, -256.65, 115.39, -259.15);
       arc(160.39, -259.15, 45, 180, 270);
@@ -3275,16 +3360,26 @@ function hookCellPrims(row){
       arc(365.39, -256.65, 30, 90, 180);
       seg(365.39, -226.65, rArmEnd, -226.65);
       addTxt(straight, 225.4, -372.2, 4, 0);
-      addTxt(amt, 45.4, -173.7, 4, 0);
+      addTxt(amt, Math.round(lLblX * 10) / 10, -173.7, 4, 0);
       addTxt(rAmt, Math.round(rLblX * 10) / 10, -173.7, 4, 0);
     } else {
-      seg(115.39, -304.15, 290.39, -304.15);
-      arc(290.39, -259.15, 45, 270, 0);
-      seg(335.39, -259.15, 335.39, -256.65);
-      arc(365.39, -256.65, 30, 90, 180);
-      seg(365.39, -226.65, 445.39, -226.65);
-      addTxt(straight, 208.6, -372.2, 4, 0);
-      addTxt(amt, 397.4, -173.7, 4, 0);
+      // 한쪽 위로 (형상추가.dxf) — 왼쪽은 수평 직선, 오른쪽 끝만 위로 꺾여 오른쪽으로 나간다
+      // 195 한쪽: 오른쪽 팔 80(300.14→380.14) · 90 한쪽: 90/195 비례의 짧은 팔 36.92
+      const armLen = dir === 90 ? 80 * amt / HOOK_AMT_UP : 80;
+      const armEnd = 300.14 + armLen;
+      const armLblX = 300.14 + armLen / 2 - 8;   // 형상추가.dxf '195' 자리(332.15)와 같은 비율
+      seg(95.14, -304.15, 225.14, -304.15);
+      arc(225.14, -259.15, 45, 270, 0);
+      seg(270.14, -259.15, 270.14, -256.65);
+      arc(300.14, -256.65, 30, 90, 180);
+      seg(300.14, -226.65, armEnd, -226.65);
+      // 직선 길이 글자 — 합산 길이(왼쪽 아래 -51.8, 높이 48)와 자리가 겹치면 오른쪽으로 밀어 겹침을 없앤다
+      const sTxt = numStr(straight);
+      const sHalf = sTxt.length * HOOK_TH * HOOK_WF / 2;
+      const tRight = -51.8 + numStr(row.len).length * 48 * 0.75;
+      const sLblX = Math.max(160.15, tRight + 14 + sHalf);
+      addTxt(straight, Math.round(sLblX * 10) / 10, -372.2, 4, 0);
+      addTxt(amt, Math.round(armLblX * 10) / 10, -173.7, 4, 0);
     }
   } else {
     // 125 아래로 꺾임 — 위에 직선, 끝이 아래로 꺾여 내려간다 (둥근 모서리 bulge -0.414 = 90°)
