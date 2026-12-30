@@ -366,7 +366,7 @@ table.bom tfoot th.lbl{ font-weight:600; font-size:12px; }
 @media (max-width: 899px){
   #hookList .hook-row .seg-btn .dir-short{ display:none; }
   #hookList .hook-row .seg .seg-btn{ flex:0 0 auto; }
-  /* 좁은 화면에서 없음 상태의 방향 버튼 5개([125↓][195↑][195↑195][195↑90][90↑90])는 두 줄로 접는다 */
+  /* 좁은 화면에서 방향 버튼([125↓][195↑])은 두 줄로 접어도 잘 보이게 */
   #hookList .hook-row .seg{ flex-wrap:wrap; justify-content:center; }
 }
 /* ---- 데스크톱: 1·2·3 과 4 미리보기는 화면에 고정, 5 보강근·갈고리 목록만 내부 스크롤 ---- */
@@ -716,7 +716,8 @@ const CALL_PREVIEW_HEX = '#0b7a3b';   // 화면 미리보기는 원래 v3처럼 
 const MAX_GROUP_GAP = 600;   // 같은 묶음으로 볼 최대 간격
 const SPACING_TOL = 5;       // 간격 균일 오차(mm)
 const ZONE_GAP = 600;        // 구역 분리 간격(mm) — 철근 상자 사이 간격이 이보다 크면 다른 구역(도면 덩어리)으로 본다
-const MAX_ZONES = 2;         // 도면 구역은 최대 2개(왼쪽 하부 · 오른쪽 상부)까지만 — 구역 3 이상이 생기면 가까운 덩어리를 합친다
+const VIEW_TITLE_REACH = 3000; // 도면 제목 글자(하부배근도·상부배근도·보강배근도)와 도면 덩어리 사이 최대 거리(mm) — 제목은 도면 상자 밖 여백에 있다
+const VIEW_INHERIT_REACH = 1800; // 제목이 없는 떨어진 철근 조각이 가까운 상·하부 구역에 붙는 최대 간격(mm)
 
 // 갈고리 철근 형태 칸(표양식 갈고리.dxf): 레이어 -DY-BAR-07(원·형태 선) / -DY-BAR-text07(NO·치수 글자)
 const L_BAR = '-DY-BAR-07';
@@ -1550,44 +1551,27 @@ function renderHookList(model){
 
     const segDir = document.createElement('div'); segDir.className = 'seg';
     segDir.setAttribute('role', 'group'); segDir.setAttribute('aria-label', 'NO ' + r.no + ' 갈고리 방향');
-    // 방향 버튼 — 한쪽은 [125↓][195↑], 양쪽은 [125↓][195↑195][195↑90][90↑90], 없음은 다섯 개 모두
-    // (data-side: 1 = 한쪽 전용, 2 = 양쪽 전용, 없음 = 모든 상태 공통)
-    for (const [v, lab, lab2, pair, side] of [
-      ['125', '125 아래로', '125↓', '', 0],
-      ['195', '195↑', '195↑', '', 1],
-      ['195', '195↑195', '195↑195', '195-195', 2],
-      ['90', '195↑90', '195↑90', '195-90', 2],
-      ['90', '90↑90', '90↑90', '90-90', 2],
+    // 방향 버튼 — 한쪽 · 양쪽 · 없음 어느 상태든 [125↓] [195↑] 두 개만
+    //  한쪽 [125↓]: 도면 직선 + 125 - 30       · 한쪽 [195↑]: 도면 직선 + 195 + 30
+    //  양쪽 [125↓]: 도면 직선 + 125 + 125 - 60 · 양쪽 [195↑]: 195 + 직선(320/[도면길이]) + 195 + 60
+    for (const [v, lab, lab2, ttl] of [
+      ['125', '125 아래로', '125↓', '125↓ 아래로 — 한쪽: 125 - 30 · 양쪽: 125 + 125 - 60'],
+      ['195', '195↑', '195↑', '195↑ 위로 — 한쪽: 도면 직선 + 195 (+30) · 양쪽: 195 + 직선 320(또는 도면길이) + 195 (+60)'],
     ]) {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'seg-btn'; b.dataset.dir = v;
-      if (pair) b.dataset.pair = pair;
-      if (side) b.dataset.side = String(side);
-      b.title = side === 1
-        ? '195↑ · 한쪽 위로 — 도면 직선 + 195 (보정 +30)'
-        : v === '90'
-          ? (pair === '90-90' ? '90↑90 · 90+320+90 (보정 +60) — 직선 320 고정' : '195↑90 · 195+320+90 (보정 +60) — 직선 320 고정')
-          : (v === '195' ? '195↑195 · 195+320+195 (보정 +60) — 직선 320 고정' : lab);
+      b.title = ttl;
       const s1 = document.createElement('span'); s1.className = 'dir-long'; s1.textContent = lab;
       const s2 = document.createElement('span'); s2.className = 'dir-short'; s2.textContent = lab2;
       b.appendChild(s1); b.appendChild(s2);
       b.addEventListener('click', () => {
-        const dv = Number(v);
-        if (side === 1) {
-          // 한쪽 195↑ = 도면 측정 직선 + 195 + 보정 +30 (형상추가.dxf 한쪽 위로 형상)
-          setHookCfg(r, { dir: 195, amt: HOOK_AMT_UP, rAmt: 0, ends: 1, baseOverride: 0 });
-        } else if (dv === 90 && pair === '90-90') {
-          // 90↑90 = 양쪽 자동 · 90 + 직선 320 + 90 + 보정 60 = 560mm
-          setHookCfg(r, { dir: 90, amt: HOOK_AMT_UP90_R, rAmt: HOOK_AMT_UP90_R, ends: 2 });
-        } else if (dv === 90) {
-          // 195↑90 = 양쪽 자동 · 왼쪽 195 + 직선 320 + 오른쪽 90 + 보정 60 = 665mm
-          setHookCfg(r, { dir: 90, amt: HOOK_AMT_UP, rAmt: HOOK_AMT_UP90_R, ends: 2 });
-        } else if (dv === 195) {
-          // 195↑195 = 양쪽 자동 · 직선 320 기본 → 195 + 320 + 195 + 보정 60 = 770mm
-          setHookCfg(r, { dir: 195, amt: HOOK_AMT_UP, rAmt: 0, ends: 2 });
+        const curE = getHookCfg(r).ends;
+        const ends = curE === 0 ? 1 : curE;   // 없음 상태에서 누르면 한쪽으로 바로 켜진다
+        if (v === '125') {
+          setHookCfg(r, { dir: 125, amt: HOOK_AMT_DEFAULT, rAmt: 0, ends: ends });
         } else {
-          // 125↓ — 없음 상태에서 누르면 한쪽 125 아래로로 바로 켜지고, 한쪽·양쪽이면 그 적용을 그대로 둔다
-          const curE = getHookCfg(r).ends;
-          setHookCfg(r, { dir: 125, amt: HOOK_AMT_DEFAULT, rAmt: 0, ends: curE === 0 ? 1 : curE });
+          // 한쪽 195↑ = 도면 측정 직선 + 195 + 보정 +30 (형상추가.dxf 한쪽 위로 형상)
+          // 양쪽 195↑ = 195 + 직선 320(또는 [도면길이]) + 195 + 보정 +60 = 770mm
+          setHookCfg(r, { dir: 195, amt: HOOK_AMT_UP, rAmt: 0, ends: ends });
         }
         renderPreview();
       });
@@ -1614,21 +1598,14 @@ function updateHookRows(model){
     row.dataset.kind = r.layerKind;
     row.querySelectorAll('.seg-btn[data-ends]').forEach(b => b.classList.toggle('on', Number(b.dataset.ends) === r.hookEnds && (Number(b.dataset.ends) === 0 || r.hookOn)));
     row.querySelectorAll('.seg-btn[data-dir]').forEach(b => {
-      // 한쪽이면 [125↓][195↑]만, 양쪽이면 [125↓][195↑195][195↑90][90↑90]만, 없음이면 다섯 개 모두 보인다
-      const vis = !b.dataset.side || r.hookEnds === 0 || Number(b.dataset.side) === r.hookEnds;
+      // 방향 버튼은 언제나 [125↓] [195↑] 두 개 — 적용 상태에 따라 켜짐만 바뀐다
+      const dv = Number(b.dataset.dir);
       let on;
-      if (!r.hookOn) {
-        on = false;
-      } else if (b.dataset.pair) {
-        const pr = b.dataset.pair.split('-').map(Number);   // [왼팔, 오른팔] — 195↑90 과 90↑90 을 가른다
-        on = r.hookEnds === 2 && Number(b.dataset.dir) === r.hookDir && r.hookAmt === pr[0] && r.hookRightAmt === pr[1];
-      } else if (b.dataset.side === '1') {
-        on = r.hookEnds === 1 && r.hookDir === 195 && r.hookAmt === HOOK_AMT_UP;
-      } else {
-        on = Number(b.dataset.dir) === r.hookDir;
-      }
-      b.hidden = !vis;
-      b.classList.toggle('on', on && vis);
+      if (!r.hookOn) on = false;
+      else if (dv === 125) on = r.hookDir === 125;
+      else on = r.hookDir === 195 || r.hookDir === 90;   // 90은 예전 저장값 호환
+      b.hidden = false;
+      b.classList.toggle('on', on);
     });
     // 직선 기준 [320] / [도면길이] — 양쪽 위로 갈고리일 때만 보인다
     const upBothOn = r.hookOn && r.hookEnds === 2 && (r.hookDir === 195 || r.hookDir === 90);
@@ -1906,25 +1883,58 @@ function buildZones(groups){
     if (all[i].x0 < c.minX) c.minX = all[i].x0; if (all[i].x1 > c.maxX) c.maxX = all[i].x1;
     if (all[i].y0 < c.minY) c.minY = all[i].y0; if (all[i].y1 > c.maxY) c.maxY = all[i].y1;
   }
-  // 구역은 최대 2개(왼쪽 하부 · 오른쪽 상부)까지만 — 떨어진 철근 조각 때문에 3개 이상으로 갈라지면
-  // BBox 간격이 가장 짧은 두 덩어리를 2개가 될 때까지 반복해서 합친다 (구역 3이 생기지 않게)
-  const parts = [...comp.values()];
-  while (parts.length > MAX_ZONES) {
-    let mi = 0, mj = 1, best = Infinity;
-    for (let i = 0; i < parts.length; i++) {
-      for (let j = i + 1; j < parts.length; j++) {
-        const a = parts[i], b = parts[j];
-        const dx = Math.max(0, Math.max(a.minX, b.minX) - Math.min(a.maxX, b.maxX));
-        const dy = Math.max(0, Math.max(a.minY, b.minY) - Math.min(a.maxY, b.maxY));
-        const d = dx * dx + dy * dy;
-        if (d < best) { best = d; mi = i; mj = j; }
-      }
+  // 도면 제목 글자(하부배근도 · 상부배근도 · 보강배근도 …)로 덩어리마다 도면 종류를 정한다
+  // — 제목은 도면 상자 밖 여백에 있어 가장 가까운 덩어리(VIEW_TITLE_REACH 안)의 것으로 본다
+  const comps = [...comp.values()];
+  for (const c of comps) { c.votes = { B: 0, T: 0, ADD: 0 }; c.titled = false; }
+  for (const d of (state.drawables || [])) {
+    if (d.t !== 'text' || !d.text) continue;
+    const info = viewTextInfo(d.text);
+    if (!info) continue;
+    let best = null, bestD = Infinity;
+    for (const c of comps) {
+      const dx = Math.max(c.minX - d.x, 0, d.x - c.maxX);
+      const dy = Math.max(c.minY - d.y, 0, d.y - c.maxY);
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < bestD) { bestD = dist; best = c; }
     }
-    const a = parts[mi], b = parts[mj];
-    a.recs = a.recs.concat(b.recs);
-    a.minX = Math.min(a.minX, b.minX); a.minY = Math.min(a.minY, b.minY);
-    a.maxX = Math.max(a.maxX, b.maxX); a.maxY = Math.max(a.maxY, b.maxY);
-    parts.splice(mj, 1);
+    if (best && bestD <= VIEW_TITLE_REACH) {
+      best.titled = true;
+      if (info.kind) best.votes[info.kind]++;
+    }
+  }
+  for (const c of comps) {
+    const v = c.votes;
+    let k = '', n = 0;
+    for (const key of ['B', 'T', 'ADD']) if (v[key] > n) { n = v[key]; k = key; }
+    c.kind = k;
+  }
+  // 제목이 없는 떨어진 철근 조각(잔조각)은 가까운 상·하부·보강 구역에 붙인다 — 떨어진 조각 때문에 구역이 더 생기지 않는다
+  const hinted = comps.filter(c => c.kind);
+  if (hinted.length) {
+    for (const c of comps) {
+      if (c.kind || c.titled) continue;
+      let best = null, bestD = Infinity;
+      for (const h of hinted) {
+        const dx = Math.max(h.minX - c.maxX, 0, c.minX - h.maxX);
+        const dy = Math.max(h.minY - c.maxY, 0, c.minY - h.maxY);
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < bestD) { bestD = dist; best = h; }
+      }
+      if (best && bestD <= VIEW_INHERIT_REACH) c.kind = best.kind;
+    }
+  }
+  // 같은 도면(하부·상부·보강)에 속한 덩어리가 떨어져 있으면 한 구역으로 합친다
+  // — 떨어진 철근 조각 때문에 '구역 3'이 생기지 않고, 하부·상부는 서로 합쳐지지 않는다
+  const kindZone = new Map();
+  const parts = [];
+  for (const c of comps) {
+    if (!c.kind) { parts.push(c); continue; }
+    const m = kindZone.get(c.kind);
+    if (!m) { kindZone.set(c.kind, c); parts.push(c); continue; }
+    m.recs = m.recs.concat(c.recs);
+    m.minX = Math.min(m.minX, c.minX); m.minY = Math.min(m.minY, c.minY);
+    m.maxX = Math.max(m.maxX, c.maxX); m.maxY = Math.max(m.maxY, c.maxY);
   }
   // 왼쪽 → 오른쪽, 같으면 위 → 아래 순서로 구역 번호를 매긴다
   const zones = parts.sort((a, b) => (Math.round(a.minX - b.minX) || (b.maxY - a.maxY)));
@@ -1986,51 +1996,47 @@ function zoneAutoConfig(zone){
   return { name: name, pos: pos };
 }
 
-/* 구역 안 도면 글자(TEXT/MTEXT)로 상/하부 추정 — '하부'가 있으면 B, '상부'가 있으면 T
-   글자는 구역 상자 밖 여백(도면 제목처럼 상자 가장자리에서 1000mm 안)에 있을 수 있어 가장 가까운 구역으로 본다 */
-function zoneTextHint(zones, zi){
-  const z = zones[zi];
-  let b = 0, t = 0;
-  for (const d of state.drawables) {
-    if (d.t !== 'text' || !d.text) continue;
-    const tx = String(d.text);
-    if (!/하부|상부/.test(tx)) continue;
-    let best = -1, bestD = Infinity;
-    for (let k = 0; k < zones.length; k++) {
-      const bx = zones[k];
-      const dx = Math.max(bx.minX - d.x, 0, d.x - bx.maxX);
-      const dy = Math.max(bx.minY - d.y, 0, d.y - bx.maxY);
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      if (dist < bestD) { bestD = dist; best = k; }
-    }
-    if (best !== zi || bestD > 1000) continue;
-    if (/상부/.test(tx)) t++; else if (/하부/.test(tx)) b++;
-  }
-  if (t > b) return 'T';
-  if (b > t) return 'B';
-  return '';
+/* 도면 제목 글자로 도면 종류 추정 — '하부배근도' → B, '상부배근도' → T, '보강배근도' → ADD
+   ('평면도'·'단면배근도' 처럼 도면 제목이지만 상·하부·보강이 아닌 글자는 kind '' 으로 제목만 표시) */
+function viewTextInfo(tx){
+  const s = String(tx || '').trim();
+  if (!s) return null;
+  let kind = '';
+  if (/상부/.test(s)) kind = 'T';
+  else if (/하부/.test(s)) kind = 'B';
+  else if (/보강/.test(s)) kind = 'ADD';
+  if (!kind && !/(배근도|도)$/.test(s)) return null;
+  return { kind: kind };
 }
 
 /* 구역별 설정(이름·표기)을 사용자 설정과 합쳐 실제 이름·레이어로 만든다 */
 function resolveZoneDefs(zones, singlePos){
   const multi = zones.length > 1;
+  const anyKind = zones.some(z => !!z.kind);
   const used = new Set();
   return zones.map((z, zi) => {
     const auto = zoneAutoConfig(z);
-    // 자동 (B)/(T): 도면 글자(하부/상부) → 레이어 이름 힌트 → 2구역 이상이면 첫 구역 (B), 그 뒤 구역 (T)
-    const autoPos = zoneTextHint(zones, zi) || auto.pos || (z.idx === 1 ? 'B' : 'T');
+    // 자동 (B)/(T): 도면 제목(하부·상부·보강) → 레이어 이름 힌트 → 제목이 없는 도면은 첫 구역 (B), 그 뒤 구역 (T)
+    let autoPos = '';
+    if (z.kind === 'B' || z.kind === 'T') autoPos = z.kind;
+    else if (z.kind === 'ADD') autoPos = 'B';           // 보강배근도 — 하늘색 보강근만 빼고 (B)
+    else if (auto.pos) autoPos = auto.pos;
+    else if (!anyKind) autoPos = (z.idx === 1 ? 'B' : 'T');
+    const kindName = z.kind === 'B' ? '하부' : z.kind === 'T' ? '상부' : z.kind === 'ADD' ? '보강근' : '';
     const cfg = state.zoneCfg[z.idx] || {};
     const customName = (cfg.name !== undefined) ? String(cfg.name).trim() : '';
-    const name = customName || auto.name || ('구역 ' + z.idx);
+    const name = customName || auto.name || kindName || ('구역 ' + z.idx);
     const pos = multi ? ((cfg.pos !== undefined) ? cfg.pos : autoPos) : (singlePos || '');
     let suffix = zoneSuffixOf(name) || ('구역' + z.idx);
     if (used.has(suffix)) suffix = suffix + z.idx;
     used.add(suffix);
     return {
-      idx: z.idx, name: name, pos: pos, autoName: auto.name, autoPos: autoPos,
+      idx: z.idx, name: name, pos: pos, autoName: auto.name, autoPos: autoPos, kind: z.kind || '',
+      multi: multi,
       suffix: multi ? suffix : '',
       layerCall: multi ? (L_CALL + '_' + suffix) : L_CALL,
       layerTxt: multi ? (L_CALLTXT + '_' + suffix) : L_CALLTXT,
+      shown: multi && (anyKind ? !!z.kind : true),
       minX: z.minX, minY: z.minY, maxX: z.maxX, maxY: z.maxY, count: z.count,
       nos: z.groups.map(g => g.no)
     };
@@ -2253,9 +2259,8 @@ function layoutZoneCallouts(zGroups, bbox, suffix, zMeta, slabBox){
 
   const queue = [];
   for (const g of zGroups) {
-    // 보강근 중에서도 도면상 하늘색(ACI 4 · 130~151)인 묶음만 (B)/(T) 표기를 생략한다.
-    // 하늘색이 아닌 보강근은 일반 철근·갈고리처럼 구역 표기((B)/(T))를 붙인다.
-    const posSuffix = (g.layerKind === 'addbar' && g.cyanOnly) ? '' : suffix;
+    // 보강근(ADDBAR)은 하늘색(ACI 4)만 (B)/(T) 표기를 생략하고, 나머지 보강근은 구역과 상관없이 (B)로 표기한다
+    const posSuffix = g.layerKind === 'addbar' ? (g.cyanOnly ? '' : '(B)') : suffix;
     const label = g.count + '-' + g.spec + ((settings.autoSpacing && g.spacing) ? '@' + g.spacing : '') + posSuffix;
     const tw = twOf(label);
     const cands = allowedSides(g);   // 세로배근 → ['left','right'] / 가로배근 → ['top','bottom']
@@ -2407,6 +2412,7 @@ function layoutZoneCallouts(zGroups, bbox, suffix, zMeta, slabBox){
       markers: q.mk, lines: chosen.lead.segs, bus: chosen.lead.bus,
       lane: q.lane, color: CALL_LINE_COLOR, textColor: CALL_TEXT_COLOR,
       zone: zMeta.idx, zoneName: zMeta.name, zoneSuffix: zMeta.suffix,
+      zonePos: zMeta.pos || '', zoneKind: zMeta.kind || '', zoneMulti: !!zMeta.multi,
       layerCall: zMeta.layerCall, layerTxt: zMeta.layerTxt
     };
     // 확인용 범위(ext)에 o 마커·지시선 점 포함
@@ -2970,16 +2976,23 @@ DxfWriter.prototype.finish = function(ext){
 
 /* 배근기호(지시선 LINE · o 마커 CIRCLE · NO 원 CIRCLE · 번호/부호 TEXT)를 같은 NO 번호끼리
    하나의 BLOCK(DY_BAR_NO{no})으로 묶어 정의하고, 모델 공간에는 그 INSERT만 (0, 0, 0)에 놓는다.
-   두 구역에 같은 번호가 있어도 같은 블록 하나에 다 들어가서, 블록을 누르면 한꺼번에 선택된다 */
+   구역이 2개 이상이면 상·하부(구역)마다 따로 블록을 만든다 —
+   하부 (B) → DY_BAR_NO{no}_B, 상부 (T) → DY_BAR_NO{no}_T, 표기 없음 → DY_BAR_NO{no}_Z{zone} */
+function calloutBlockBase(c){
+  const no = c.group.no;
+  if (!c.zoneMulti) return 'DY_BAR_NO' + no;
+  if (c.zonePos === 'B' || c.zonePos === 'T') return 'DY_BAR_NO' + no + '_' + c.zonePos;
+  return 'DY_BAR_NO' + no + '_Z' + c.zone;
+}
 function emitCalloutBlocks(W, callouts){
-  const byNo = new Map();
+  const byKey = new Map();
   for (const c of callouts) {
-    const no = c.group.no;
-    if (!byNo.has(no)) byNo.set(no, []);
-    byNo.get(no).push(c);
+    const key = calloutBlockBase(c);
+    if (!byKey.has(key)) byKey.set(key, []);
+    byKey.get(key).push(c);
   }
-  for (const [no, list] of byNo) {
-    const name = W.uniqueBlockName('DY_BAR_NO' + no);
+  for (const [key, list] of byKey) {
+    const name = W.uniqueBlockName(key);
     W.addBlockDef(name, () => {
       for (const c of list) {
         const col = c.color, tcol = c.textColor;
@@ -3324,6 +3337,7 @@ function renderZoneUI(model){
   const host = $('zoneList');
   host.innerHTML = '';
   zdefs.forEach(zd => {
+    if (!zd.shown) return;
     const row = document.createElement('div');
     row.className = 'zone-row';
     row.dataset.zone = String(zd.idx);
